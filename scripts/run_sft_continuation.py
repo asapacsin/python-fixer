@@ -345,7 +345,7 @@ def main() -> int:
     parser.add_argument("--parent-report", type=Path, required=True)
     parser.add_argument("--resume-from", type=Path)
     parser.add_argument("--mirror-dir", type=Path, required=True,
-                        help="persistent path mounted from the PC or its verified sync volume")
+                        help="persistent checkpoint volume, separate from the run filesystem")
     parser.add_argument("--validation-command", nargs="+", required=True)
     parser.add_argument("--batch-size", type=int, required=True)
     parser.add_argument("--gradient-accumulation", type=int, required=True)
@@ -419,7 +419,7 @@ def main() -> int:
     mirror_mount = next((path for path in (args.mirror_dir, *args.mirror_dir.parents)
                          if os.path.ismount(path)), None)
     if mirror_mount is None:
-        raise ValueError("--mirror-dir must be inside a mounted PC sync volume, not node-local storage")
+        raise ValueError("--mirror-dir must be inside a mounted persistent volume, not node-local storage")
     if os.stat(mirror_mount).st_dev == os.stat(args.run_dir).st_dev:
         raise ValueError("checkpoint mirror and training run must reside on different filesystems")
     mirror_probe = args.mirror_dir / f".sft-continuation-write-test-{os.getpid()}"

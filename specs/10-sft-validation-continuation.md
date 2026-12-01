@@ -132,10 +132,11 @@ optimizer, scheduler, RNG, trainer and data-order state, tokenizer/config and a
 SHA-256 manifest. Use atomic completion markers. Copy it to
 `D:/桌面/python-fixer/outputs/sft-validation-continuation/<run-id>/` and verify
 every manifest entry locally. Pause updates if a checkpoint cannot be backed up.
-The runner requires `--mirror-dir` to be under a mounted PC sync volume on a
+The runner requires `--mirror-dir` to be under a mounted persistent volume on a
 different filesystem from the training run, then verifies copied manifests and
-source evidence by read-back hashes. The operator must mount the PC destination
-before launch; a node-local directory is rejected.
+source evidence by read-back hashes. On this server the persistent volume is
+`/.platform/state`; copy the completed run from that volume to the PC over SSH
+and verify checkpoint manifests before releasing the volume.
 Protect each seed's starting adapter, current best, latest resume checkpoint and
 final checkpoint from rotation. Verify save/reload and next-update resume behavior.
 
