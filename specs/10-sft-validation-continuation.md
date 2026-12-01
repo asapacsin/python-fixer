@@ -197,4 +197,7 @@ scores regressed from 18/32 to 3/32, 17/32 to 2/32, and 17/32 to 3/32,
 respectively, so the configured one-check patience stopped all three runs.
 The original parent adapters remain the selected weights. Checkpoints and
 training records were copied to the ignored local backup directory described
-in the run report. No test split was used for training or checkpoint selection.
+in the run report. A separate recovery smoke loaded seed 17's step-25 checkpoint
+from the PC backup into a fresh H200 process, restored optimizer state and
+completed an unscored step 26. It did not change the selected checkpoint or use
+validation. No test split was used for training or checkpoint selection.

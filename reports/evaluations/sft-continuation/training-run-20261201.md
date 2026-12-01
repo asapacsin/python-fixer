@@ -43,9 +43,14 @@ seed 43. Parent scores ranged from 53.13% to 56.25%; step-25 scores ranged from
   against the server SHA-256:
   `0e31aba793dcf072b701c746dabcc3e7bfbb9c86bee741bbde1f5a2605d3a360`.
   Extraction checks verified all 45 files listed by the checkpoint manifests
-  and all three parent adapter hashes.
+  and all three parent adapter hashes. A separate isolated recovery smoke used
+  the seed-17 checkpoint re-uploaded from that PC backup: a fresh H200 process
+  restored step 25, loaded 392 optimizer parameter states, and completed step 26.
+  It did not run validation or change the selected checkpoint. The local smoke
+  report and log are alongside the archive.
 - Estimated node spend was ¥3.7235 using the configured ¥6.7956/hour rate;
-  this is a runtime estimate, not the provider's final billing statement.
+  this is a runtime estimate for the three-seed launch, not the separate
+  recovery smoke or the provider's final billing statement.
 
 ## Artifacts
 
