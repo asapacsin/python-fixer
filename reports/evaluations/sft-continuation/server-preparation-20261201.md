@@ -25,22 +25,27 @@ Checked: 2026-12-01 (Asia/Shanghai). No training was run.
 ## Code and artifact state
 
 - The persistent checkout at
-  `/.platform/state/python-fixer` is clean at commit
-  `1bfeb932198a5450ee3b1d7a8f39ba2b673407db`.
+  `/.platform/state/python-fixer` was clean at commit
+  `a6517ffc9143aa705596b707cc5399167f3d549d` when checked. The local `main`
+  branch now also contains the model staging script.
 - The continuation scripts pass remote `compileall`.
 - The three checked-in SFT adapter hashes match the frozen seed manifest:
   seed 17 `a9e7892e…`, seed 29 `1a0f1ed0…`, seed 43 `a2f43667…`.
 - The split audit report was copied to persistent storage and its SHA-256 matched
   the PC copy.
-- The exact Qwen3-0.6B base revision is not in the server's shared model store.
-  A request to Hugging Face timed out (`HTTP 000`), so the pinned base weights
-  could not be staged here.
+- The exact Qwen3-0.6B base revision
+  `c1899de289a04d12100db370d81485cdf75e47ca` is staged on persistent storage at
+  `/.platform/state/models/qwen3-0.6b-c1899de`, downloaded from `hf-mirror.com`.
+  The model weights (1.5 GB) and tokenizer SHA-256 checks passed against the
+  pinned manifest. The directory includes the pinned revision marker and source
+  record. Hugging Face's direct endpoint had timed out (`HTTP 000`); using the
+  mirror completed staging.
 
 ## Remaining nontraining setup
 
-The active node is still the inference type. It lacks the training packages and
-the separate CPU/gVisor evaluator service. The separate evaluator route also
-needs an authenticated endpoint and credentials on the eventual training node.
-The runner will reject launch without the training GPU preflight, pinned base
-model, evaluator report, and persistent checkpoint volume. The full SFT remains
-not started.
+The active node is still the inference type. It lacks PyTorch, Transformers,
+PEFT, TRL, Accelerate, Datasets, and the separate CPU/gVisor evaluator service.
+The separate evaluator route also needs an authenticated endpoint and
+credentials on the eventual training node. The runner will reject launch
+without the training GPU preflight, evaluator report, and persistent checkpoint
+volume. The full SFT remains not started.
