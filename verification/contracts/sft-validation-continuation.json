@@ -39,6 +39,7 @@
     "scripts/run_sft_continuation.py",
     "scripts/generate_sft_continuation.py",
     "scripts/score_sft_continuation.py",
+    "scripts/stage_pinned_qwen3_base.sh",
     "reports/runs/sft-continuation/**",
     "reports/evaluations/sft-continuation/**",
     "tests/test_sft_continuation_state.py"
