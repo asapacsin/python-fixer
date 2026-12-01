@@ -1,0 +1,32 @@
+{
+  "run_id_prefix": "sft-continuation-20261201",
+  "python": "python3",
+  "model_dir": "/.platform/state/models/qwen3-0.6b-c1899de",
+  "adapter_dirs": {
+    "17": "/.platform/state/python-fixer/models/qwen3-0.6b-sft-e1-seed17",
+    "29": "/.platform/state/python-fixer/models/qwen3-0.6b-sft-e1-seed29",
+    "43": "/.platform/state/python-fixer/models/qwen3-0.6b-sft-e1-seed43"
+  },
+  "train_jsonl": "/.platform/state/python-fixer/data/processed/v9/train.jsonl",
+  "prompt_jsonl": "/.platform/state/python-fixer-sft/validation-prompts.jsonl",
+  "prompt_manifest": "/.platform/state/python-fixer-sft/validation-prompts.jsonl.manifest.json",
+  "split_audit": "/.platform/state/python-fixer-sft/split-audit.json",
+  "preflight": "/.platform/state/python-fixer/reports/runs/python-fixer-E1-seed17-20261126T030338Z-ee5abcf6-preflight.json",
+  "launch_dir": "/.platform/state/python-fixer-sft-launch-20261201",
+  "run_dir_template": "/tmp/python-fixer-sft-runs/{run_id}",
+  "mirror_dir": "/.platform/state/python-fixer-sft-checkpoints",
+  "batch_size": 4,
+  "gradient_accumulation": 4,
+  "spend_ceiling_yuan": 170,
+  "hourly_cost_yuan": null,
+  "evaluator_worker_id": "cpu-evaluator-qemu-1",
+  "validation": {
+    "script": "scripts/run_sft_validation_remote.py",
+    "model_dir": "/.platform/state/models/qwen3-0.6b-c1899de",
+    "prompt_jsonl": "/.platform/state/python-fixer-sft/validation-prompts.jsonl",
+    "ssh_key": "/root/.ssh/python-fixer-sft-evaluator",
+    "known_hosts": "/root/.ssh/python-fixer-sft-evaluator-known_hosts",
+    "user": "ubuntu",
+    "port": 12222
+  }
+}

@@ -1,5 +1,9 @@
 # SFT continuation server preparation
 
+This document is a preparation snapshot; its pre-launch blocker list is
+superseded by the completed run and results in
+`training-run-20261201.md`.
+
 Initial check: 2026-12-01 (Asia/Shanghai). No training was run at that check.
 
 ## Server and durable storage
@@ -69,34 +73,51 @@ driver support. This is evidence of the provider's training-card label only;
 PyTorch backward/optimizer support and the required SFT preflight are still
 unverified.
 
-The persistent checkout is clean at `f723780`. The staged base model and all
+The persistent checkout is clean at `f29b272`. The staged base model and all
 three parent adapter hashes remain present. Rechecked train, validation and test
 split files match the frozen normalized hashes, and the three parent adapter
 weights match their manifest hashes. Existing 32-row parent evaluation reports
 are present.
 
-Those old per-seed reports do not yet provide valid continuation baselines for
-all three seeds. They record 10/32, 7/32 and 4/32 for seeds 17, 29 and 43. The
-seed 17 file binds its adapter hash; the seed 29 and 43 files have no metadata
-block, so they do not bind scores to the frozen parent hashes. The separate
-aggregate extended-policy summary reports
-18/32, 17/32 and 17/32, respectively, and does not replace each required
-per-problem parent report. The continuation must therefore rescore all three
-starting adapters under the frozen 60-second/30-CPU-second policy on the
-separate evaluator before any update.
+The earlier per-seed files report 10/32, 7/32 and 4/32 under a different,
+stricter policy hash (`5bea6490…`). The extended report uses the continuation's
+60-second/30-CPU-second policy hash (`ef57d864…`), which matches the current
+policy implementation. It contains 32 ordered per-problem outcomes and
+candidate hashes for each seed; the counts 18/32, 17/32 and 17/32 match the
+aggregate summary. The summary's run IDs and adapter hashes match the three
+saved adapters and their run manifests.
 
-Python 3.12.3 still has no training packages. An isolated venv was created on
-`/.platform/state`, and pip was bootstrapped there because the system Python
-does not include `ensurepip`. The hash-locked install reached a 594 MB CUDA
-dependency download at under 1 MB/s and was stopped before installing the
-training stack; no training or optimizer update was run. The node's system CUDA
-12.4 libraries are present, but that alone does not prove the locked PyTorch
-stack works with this card.
+`scripts/derive_sft_parent_reports.py` verifies those source artifacts and emits
+one parent score report per seed without rescoring. It records source SHA-256s
+and explicitly marks that no new scoring occurred. Its two focused tests pass.
 
-The separate CPU evaluator is still absent: no `runsc`, Docker/Podman runtime,
-evaluator process, endpoint, or worker credentials were found. The active SFT
-protocol requires this separate gVisor worker for every validation score, so the
-three-seed continuation cannot start until that route is available. The actual
-provider billing rate for this switched node was not accessible from SSH; the
-historical rate shown in the earlier screenshot is not treated as a verified
-current rate. Therefore the spend ceiling and full-run budget are not frozen.
+The system Python 3.12.3 still has no training packages. An isolated venv was
+created on `/.platform/state`, and pip was bootstrapped there because the system
+Python does not include `ensurepip`. The node also has a preinstalled Conda
+environment at `/opt/conda/envs/pytorch` with PyTorch 2.11.0+cu128,
+Transformers 5.7.0, PEFT 0.18.1, TRL 0.24.0, Accelerate 1.11.0 and Datasets
+4.0.0. Torch reports CUDA available and sees the H200, but these versions differ
+from the project's hash lock (PyTorch 2.8.0, Transformers 4.56.2, PEFT 0.17.1,
+TRL 0.23.1, Accelerate 1.10.1 and Datasets 4.1.1), so this environment has not
+passed the current continuation preflight.
+
+A hash-locked install from `requirements-train.lock` has now completed in the
+persistent venv. `pip check` passes, all locked package versions match, and the
+8 continuation-state tests pass there. `compileall` passes for `scripts/` and
+`src/`; the split audit passes and writes its aggregate report to persistent
+storage. A CUDA tensor kernel returned 2.0. The live identity helper reports
+NVIDIA H200, device 0, the same UUID above, and 150,111,715,328 bytes of VRAM,
+matching the existing PASS SFT preflight report. That report records 20
+nonzero-gradient smoke updates and optimizer/checkpoint resume checks using the
+same locked PyTorch 2.8.0+cu128 stack. No continuation update was run.
+
+The separate CPU evaluator is not currently reachable. A historical PASS report
+records a three-problem mTLS probe to `127.0.0.1` and identifies it as the
+separate gVisor worker, but the current node has no listener on the recorded
+port 18443, no active tunnel/process, and no worker endpoint or credentials in
+the current configuration. The active SFT protocol requires this separate
+worker for every validation score, so the three-seed continuation cannot start
+until that route is re-established. The actual provider billing rate for this
+switched node was not accessible from SSH; the historical rate shown in the
+earlier screenshot is not treated as a verified current rate. Therefore the
+spend ceiling and full-run budget are not frozen.

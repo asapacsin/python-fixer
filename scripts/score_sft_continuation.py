@@ -11,12 +11,45 @@ import json
 import os
 from pathlib import Path
 
-import torch
-
 from python_fixer.evaluation.extraction import extract_module
 from python_fixer.sandbox.docker import DockerSandbox
 from python_fixer.sandbox.gateway import execute_suite
 from python_fixer.sandbox.policy import Policy
+
+
+_AUTO_TORCH = object()
+
+
+def verify_cpu_evaluator(worker_id: str, *, environ=None, device_dir: Path = Path("/dev"),
+                         torch_module=_AUTO_TORCH) -> None:
+    """Require the configured isolated evaluator identity and reject GPU access.
+
+    PyTorch is optional on the CPU worker. If installed, its CUDA probe is an
+    additional check; device nodes and CUDA_VISIBLE_DEVICES are checked first.
+    """
+    environ = os.environ if environ is None else environ
+    if (environ.get("PYTHON_FIXER_WORKER_ROLE") != "cpu-evaluator"
+            or environ.get("PYTHON_FIXER_WORKER_ID") != worker_id):
+        raise RuntimeError("scoring must run on the configured CPU-only evaluator worker")
+
+    visible = environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is not None:
+        selectors = [item.strip() for item in visible.split(",") if item.strip()]
+        if any(selector != "-1" for selector in selectors):
+            raise RuntimeError("scoring worker exposes a CUDA device")
+
+    if any(Path(device_dir).glob("nvidia*")):
+        raise RuntimeError("scoring worker exposes an NVIDIA device node")
+
+    if torch_module is _AUTO_TORCH:
+        try:
+            import torch as torch_module
+        except ModuleNotFoundError as exc:
+            if exc.name != "torch":
+                raise
+            torch_module = None
+    if torch_module is not None and torch_module.cuda.is_available():
+        raise RuntimeError("scoring worker exposes CUDA through PyTorch")
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -41,10 +74,7 @@ def main() -> int:
     parser.add_argument("--worker-id", required=True)
     args = parser.parse_args()
 
-    if (os.environ.get("PYTHON_FIXER_WORKER_ROLE") != "cpu-evaluator"
-            or os.environ.get("PYTHON_FIXER_WORKER_ID") != args.worker_id
-            or torch.cuda.is_available()):
-        raise RuntimeError("scoring must run on the configured CPU-only evaluator worker")
+    verify_cpu_evaluator(args.worker_id)
 
     if args.output.exists():
         raise SystemExit(f"refusing to overwrite evaluation report: {args.output}")

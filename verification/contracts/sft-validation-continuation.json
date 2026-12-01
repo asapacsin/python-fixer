@@ -2,13 +2,22 @@
   "schema_version": 1,
   "task_id": "sft-validation-continuation",
   "milestone": "M3 continuation",
-  "status": "IMPLEMENTED_CODE_REVIEWED_EXTERNAL_GATES_PENDING",
+  "status": "IMPLEMENTATION_REWORK_REQUIRED_EXTERNAL_EVALUATOR_GATES_PENDING",
   "goal": "Continue SFT from the saved seed 17, 29, and 43 adapters, select each seed's best checkpoint with validation pass@1, and preserve full resume checkpoints and complete training records locally.",
-  "hypothesis": "More SFT updates may improve greedy repair accuracy beyond the existing 50-step adapters. Stop each seed after three consecutive valid validation evaluations fail to exceed its best score.",
+  "hypothesis": "More SFT updates may improve greedy repair accuracy beyond the existing 50-step adapters. Per user instruction on 2026-12-01, stop each seed at the first valid validation evaluation that fails to exceed its best score.",
   "parents": [
-    {"seed":17,"adapter_sha256":"a9e7892efa7f3a74a4b32eee9375beed66ced49d9af9e8f314c7ca7438710b90"},
-    {"seed":29,"adapter_sha256":"1a0f1ed012e0be7ce1dbf9f2645f1276f40dc9329afe88dcbeec8b2f39cef7db"},
-    {"seed":43,"adapter_sha256":"a2f4366743eb30e4f8e0e8034692012aab1149d20ad84966c11eb74ee6a27bfd"}
+    {
+      "seed": 17,
+      "adapter_sha256": "a9e7892efa7f3a74a4b32eee9375beed66ced49d9af9e8f314c7ca7438710b90"
+    },
+    {
+      "seed": 29,
+      "adapter_sha256": "1a0f1ed012e0be7ce1dbf9f2645f1276f40dc9329afe88dcbeec8b2f39cef7db"
+    },
+    {
+      "seed": 43,
+      "adapter_sha256": "a2f4366743eb30e4f8e0e8034692012aab1149d20ad84966c11eb74ee6a27bfd"
+    }
   ],
   "frozen_inputs": {
     "base_model": "Qwen/Qwen3-0.6B",
@@ -27,7 +36,7 @@
     "wall_timeout_seconds": 60,
     "cpu_timeout_seconds": 30,
     "sandbox": "gVisor on separate CPU worker",
-    "stop_patience_valid_evaluations": 3,
+    "stop_patience_valid_evaluations": 1,
     "best_score_tie_break": "earliest update",
     "baseline_evaluation_required": true
   },
@@ -36,6 +45,7 @@
     "verification/contracts/sft-validation-continuation.json",
     "configs/sft-validation-continuation.json",
     "scripts/audit_sft_continuation_splits.py",
+    "scripts/derive_sft_parent_reports.py",
     "scripts/gpu_preflight.py",
     "scripts/run_sft_continuation.py",
     "scripts/generate_sft_continuation.py",
@@ -44,7 +54,16 @@
     "src/python_fixer/training/gpu_identity.py",
     "reports/runs/sft-continuation/**",
     "reports/evaluations/sft-continuation/**",
-    "tests/test_sft_continuation_state.py"
+    "tests/test_sft_continuation_state.py",
+    "tests/test_sft_parent_report_derivation.py",
+    "scripts/export_sft_validation_prompts.py",
+    "scripts/run_sft_validation_remote.py",
+    "scripts/sft_evaluator_worker.py",
+    "tests/test_sft_validation_remote.py",
+    "scripts/train_sft.py",
+    "configs/sft-launch.example.json",
+    "docs/sft-command.md",
+    "tests/test_train_sft.py"
   ],
   "dependencies": [
     "Three verified parent adapters",
@@ -59,12 +78,20 @@
     "Verify all train, validation, and test partitions are disjoint by problem, source function, source family, and exact normalized code",
     "Pass GPU training preflight with finite nonzero LoRA gradients, frozen base weights, peak memory and throughput recorded",
     "At run start match the live CUDA device name, ordinal, UUID and total VRAM against the PASS preflight report; require explicit CUDA_VISIBLE_DEVICES if the host exposes multiple GPUs or MIG instances",
-    "Score each parent adapter on all 32 validation rows before its continuation",
+    "Score each parent adapter on all 32 validation rows before its continuation, or verify an existing exact-policy per-problem report bound to the adapter and training run manifest",
+    "Derive the parent baseline reports with provenance hashes and verify all 32 ordered outcomes for each seed match the aggregate scores; do not rescore during derivation",
     "Perform an interrupted-save-fresh-process optimizer/RNG resume check and verify all manifest hashes locally before full training",
     "At every 25 additional updates score all 32 validation rows with the frozen greedy protocol and record per-problem outcomes",
-    "Stop only on three consecutive valid evaluations without a new best, explicit infrastructure failure, user stop, or frozen spend ceiling",
+    "Stop on one valid evaluation without a new best, explicit infrastructure failure, user stop, or frozen spend ceiling",
     "Save best and latest full checkpoints locally and verify every file hash before node release",
-    "Publish selected adapter weights, aggregate scores, run manifests and training trajectories to GitHub main without optimizer states, credentials, private test payloads, or candidate code"
+    "Publish selected adapter weights, aggregate scores, run manifests and training trajectories to GitHub main without optimizer states, credentials, private test payloads, or candidate code",
+    "Export a prompt-only validation file with an exact field allowlist and bind its hash to the full frozen validation hash, prompt template hash, and ordered problem ID hash",
+    "Keep full validation rows and per-problem results on the separate CPU evaluator; return only aggregate scores, status counts, coverage, and provenance hashes to the trainer",
+    "Use the existing QEMU CPU guest with network-restricted mode, a loopback-only reverse SSH tunnel, pinned host keys, and a forced-command evaluator key with no shell, forwarding, agent, X11, or PTY access",
+    "Stage and hash the reviewed current scorer/source plus validation-only data on the evaluator; do not start the train-reward service for validation",
+    "Verify correct, incorrect, and nonterminating candidates through the actual GPU-to-guest route and confirm gVisor limits, cleanup, no fallback, and rejection of replayed or mismatched requests",
+    "Reevaluate each unchanged parent adapter on all 32 validation problems and bind every parent score to its adapter, source training run, model/tokenizer, prompt export, evaluator run, candidate file, and policy",
+    "Measure one complete 32-problem evaluator pass end to end before freezing launch spend and starting continuation updates"
   ],
   "evidence_scope": {
     "historical_training": "three seeds completed 50 optimizer updates each; about five minutes per run",
@@ -73,14 +100,17 @@
     "continuation": "NOT_STARTED",
     "pc_sync_mount_identity": "NOT_VERIFIED",
     "authenticated_cpu_evaluator_transport": "NOT_VERIFIED",
-    "provider_cost": "NOT_VERIFIED_FROM_PROVIDER_BILLING"
+    "provider_cost": "NOT_VERIFIED_FROM_PROVIDER_BILLING",
+    "prompt_only_gpu_validation_input": "NOT_IMPLEMENTED",
+    "loopback_cpu_evaluator_route": "QEMU guest booted; restricted reverse SSH tunnel reaches guest SSH; scoring/authentication not yet verified",
+    "fresh_parent_evaluations": "REQUIRED; historical per-seed association has a provenance gap"
   },
   "budget_and_retries": {
     "user_project_estimate_yuan": 100,
     "new_spend_ceiling_yuan": "MUST_BE_MEASURED_AND_FROZEN_BEFORE_LAUNCH",
     "max_retries_per_infrastructure_operation": 3,
     "retry_only_after_classifying_failure": true,
-    "current_node_role": "inference GPU; not eligible for training run"
+    "current_node_role": "training H200 verified by live identity; continuation not started"
   },
   "completion": {
     "all_three_seed_trajectories": false,

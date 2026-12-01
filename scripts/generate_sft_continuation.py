@@ -12,6 +12,14 @@ from peft import PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from python_fixer.data.models import messages
+try:
+    from scripts.export_sft_validation_prompts import parse_prompt_export
+except ModuleNotFoundError:  # direct execution puts scripts/ rather than repo root on sys.path
+    from export_sft_validation_prompts import parse_prompt_export
+
+
+def load_prompt_rows(path: Path) -> list[dict]:
+    return parse_prompt_export(path.read_bytes())
 
 
 def main() -> int:
@@ -23,10 +31,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError(f"refusing to overwrite candidate file: {args.output}")
-    rows = [json.loads(line) for line in args.data.read_text(encoding="utf-8").splitlines() if line]
-    if (len(rows) != 32 or any(row.get("split") != "validation" for row in rows)
-            or len({row.get("problem_id") for row in rows}) != 32):
-        raise ValueError("expected 32 unique validation rows")
+    rows = load_prompt_rows(args.data)
 
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
     base = AutoModelForCausalLM.from_pretrained(

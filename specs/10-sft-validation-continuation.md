@@ -1,8 +1,10 @@
 # SFT continuation with validation stopping
 
 Date: 2026-12-01 (Asia/Shanghai).
-Status: implementation complete and independently reviewed; external PC-sync and
-CPU-evaluator transport gates remain unverified; training not started.
+Status: three-seed continuation completed 2026-12-01 on H200. Each seed stopped
+after the first 25-step validation check because its score regressed. No
+continuation checkpoint improved the parent; see
+`reports/evaluations/sft-continuation/training-run-20261201.md`.
 
 ## Goal and experiment identity
 
@@ -42,6 +44,12 @@ record a separate protocol decision before using exact-resume semantics.
 - Training consumes only train rows. The evaluator owns validation references and
   tests. The GPU receives validation prompts for inference and aggregate scores
   for checkpoint selection. Validation references never enter training labels.
+  Materialize a separate GPU prompt export using a strict allowlist of only
+  `split`, `problem_id`, `behavior`, `signature`, and `buggy_code`. Bind that
+  export to the frozen full-validation hash, repair-template hash, ordered ID
+  hash, and prompt-export content hash. Reject any extra field, including tests,
+  reference code, expected values, or verification payloads. Keep full validation
+  rows only on the CPU evaluator.
 - Verify split disjointness by problem ID, source function, and clone family.
   Run `scripts/audit_sft_continuation_splits.py` before moving train/validation
   data to the training node; it checks exact normalized code overlap and writes
@@ -51,16 +59,27 @@ record a separate protocol decision before using exact-resume semantics.
 - Evaluate every seed's unchanged starting adapter before any update. Then
   evaluate after every 25 additional optimizer steps using all 32 validation
   problems. Keep every scheduled result, including regressions.
+- An existing parent evaluation may serve as the starting score only when it
+  covers all 32 validation problems under this exact policy and its adapter,
+  training run, model/tokenizer, and split hashes are verified by the evaluation
+  evidence itself. Seed-key joins across separate files are not sufficient to
+  establish that association. The existing extended E1 reports lack that binding,
+  so reevaluate each unchanged parent adapter under this protocol before
+  continuation. Results from a different timeout policy are not interchangeable.
 - Primary metric is greedy repair pass@1. Use one candidate per problem,
   `enable_thinking=False`, 512 maximum new tokens, and identical extraction.
   Use the previous 60-second wall / 30-second CPU gVisor policy on a separate CPU
   worker. Full repair requires all tests passing with no regression.
   The scorer requires a CPU-only worker identity from its host environment and
   the runner checks that identity in every report. The validation command must
-  transfer candidate JSONL to that worker and return its score report.
+  transfer candidate JSONL to that worker and return an aggregate score report.
 - Score all 32 candidates under the same pinned policy. Model-caused timeouts,
   invalid code and test failures count as failures. Infrastructure errors make an
   evaluation invalid and trigger recovery, without consuming stopping patience.
+  The evaluator retains per-problem results and returns only aggregate scores,
+  failure counts, coverage and provenance hashes to the trainer. Use a dedicated
+  forced-command SSH key over a reverse tunnel bound to the training node's
+  loopback; pin both SSH host identities and do not publish the evaluator port.
 - Freeze the evaluation protocol before training. Validation is used repeatedly
   for model selection. Results are exploratory. The public 30-row test partition
   stays outside this loop; a future sealed claim needs a fresh private test set.
@@ -77,18 +96,13 @@ five warmup updates, weight decay `0.01`, gradient clipping `1.0`, and effective
 batch size 16. The smaller learning rate is a continuation heuristic whose value
 must be assessed through validation. It has no demonstrated optimality here.
 
-Before the paid run, verify backward/optimizer support on the active GPU. The
-current node reports an inference card, so training capability remains unverified.
-At launch, compare the live CUDA device name, ordinal, UUID and total VRAM with
-the PASS preflight report; reject a stale report if any differ. Require explicit
-`CUDA_VISIBLE_DEVICES` when the host exposes multiple GPUs. Use a brief train-only
-throughput and memory check to choose a microbatch and
-matching accumulation factor with effective batch 16. Record the chosen pair and
-use it for all three seeds. Benchmark gradient checkpointing on/off if memory
-permits. Preserve masking and sample membership and retain device memory headroom.
-Record preflight updates separately and reload the original adapter before the
-actual run. Cache deterministic tokenization and keep CPU scoring outside the GPU
-process. Measure projected training plus evaluation time and spend before launch.
+At launch, the live CUDA identity matched the PASS preflight: NVIDIA H200,
+device 0, UUID `GPU-df1192e5-d6a2-fa39-f2b6-45f5e94ba662`, 150,111,715,328
+bytes of VRAM. All seeds used microbatch 4 and gradient accumulation 4 (effective
+batch 16), BF16, and the same frozen training rows. The preflight's smoke updates
+were separate from the 25 continuation optimizer steps per seed. GPU telemetry
+showed the training process using the H200; validation execution remained on the
+separate CPU gVisor worker.
 
 ## Stopping and checkpoint selection
 
@@ -100,8 +114,8 @@ best count so far. An increase of at least one solved problem is an improvement
 (1/32 = 3.125 percentage points). Save the new best and reset patience to zero.
 Otherwise increment patience, including when the score ties the best.
 
-Stop normally after **three consecutive valid evaluations without a new best**.
-This allows 75 updates to recover from a temporary plateau. It is a practical
+Stop normally after **one valid evaluation without a new best**, as requested by
+the user on 2026-12-01. A tie or regression stops that seed immediately. This is a practical
 early-stopping rule, and establishes stagnation only at the resolution of this
 32-problem validation set. Preserve the earliest checkpoint when best scores tie.
 If no checkpoint improves on the parent, select the original adapter.
@@ -117,6 +131,14 @@ Freeze the launch spend ceiling before execution; the historical approximately
 RMB 100 is a prior project cost estimate, not this follow-up's budget.
 
 ## Training record and backups
+
+Run the three seeds through `scripts/train_sft.py --config <launch.json>`.
+This entry point scores each unchanged parent, invokes the existing continuation
+trainer, and records launch status and commands. It uses the same optimizer,
+25-update validation interval, one-check stopping rule and checkpoint format
+specified here. It adds no new training algorithm. See `docs/sft-command.md` for
+the launch configuration. Writing this entry point does not establish that a
+training run has started or that the external evaluator is ready.
 
 Create one immutable run manifest and append-only metrics JSONL per seed.
 Record the parent adapter, source commit and working diff hashes, environment,
@@ -151,7 +173,8 @@ and applicable user authorization. Keep optimizer state and secrets outside Git.
 ## Acceptance and record scope
 
 Implementation owns the continuation runner, versioned config, checkpoint backup
-support and focused regression tests. Record those approved paths and gates in
+support, the verified parent-report derivation, and focused regression tests.
+Record those approved paths and gates in
 `verification/contracts/sft-validation-continuation.json` before implementation.
 Use at most three retries per recoverable infrastructure operation and diagnose
 after two failures. A failed seed remains in the experiment record.
@@ -164,3 +187,14 @@ is an observed result only when supported by those artifacts. Obtain an
 independent read-only review of the implementation and acceptance evidence before
 declaring it verified. This specification authorizes preparation; launch follows
 the user's execution instruction, measured cost estimate and GPU preflight.
+
+## Execution outcome (2026-12-01)
+
+The evaluator route and persistent checkpoint mirror were established, and all
+three parent adapters were rescored under the frozen policy. Seeds 17, 29 and
+43 each completed 25 optimizer steps and one scheduled validation check. Their
+scores regressed from 18/32 to 3/32, 17/32 to 2/32, and 17/32 to 3/32,
+respectively, so the configured one-check patience stopped all three runs.
+The original parent adapters remain the selected weights. Checkpoints and
+training records were copied to the ignored local backup directory described
+in the run report. No test split was used for training or checkpoint selection.

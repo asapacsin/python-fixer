@@ -1,14 +1,11 @@
-"""Continue one saved SFT adapter with validation-driven early stopping.
-
-The validation command must run on the separate enforcing CPU worker and write a
-JSON report containing split="validation", problems=32, and solved=<integer>.
-"""
+"""Continue one saved SFT adapter using prompt-only GPU inputs and aggregate scores."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -24,6 +21,10 @@ PARENTS = {
 TRAIN_SHA = "3cc3007c724d89692b24573af28f3882aba9407edabc4d07734ad8dfbcc67928"
 VALIDATION_SHA = "2b8b2a47ac3686d826ab8b764415cc163efe9b584e02853f4269fadd5c6e8c60"
 VALIDATION_WINDOWS_RAW_SHA = "5cc7e23ba5ae87b14a5e0eaf0e1e5ea89fb6c572b1d36e4d20b3fee543015578"
+PROMPT_TEMPLATE_SHA = "1024946cb33f9cfa8675ad1ce45c4333867f6cf459dfd91d48f74f2bf00d5a66"
+ORDERED_IDS_SHA = "5ee27000ad481892238942786b4f21bc7c537c45e75e3cdece4e16d0c9885022"
+PROMPT_EXPORT_SHA = "37d3ec290fdb4a368a9c1a5145da9096d87ea5b701217da7005fd1f8698bd511"
+POLICY_SHA = "ef57d86418574c34a58413d6986cc9d0b5e81aa08d4d0fe6a1f4ffddcec4c435"
 TEST_SHA = "2f656913b1d80f0ae02a488856927201842cf3595c04b6f1313897b396b18ba9"
 MODEL_SHA = {
     "model.safetensors": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
@@ -31,7 +32,7 @@ MODEL_SHA = {
 }
 MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
 INTERVAL = 25
-PATIENCE = 3
+PATIENCE = 1
 
 
 def sha256(path: Path) -> str:
@@ -47,6 +48,102 @@ def canonical_data_sha256(path: Path) -> str:
     if b"\r" in raw.replace(b"\r\n", b""):
         raise ValueError(f"unexpected bare carriage return in dataset {path}")
     return hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def load_prompt_export(path: Path, manifest_path: Path | None = None) -> tuple[list[dict], dict]:
+    from scripts.export_sft_validation_prompts import FIELDS
+
+    manifest_path = manifest_path or path.with_suffix(path.suffix + ".manifest.json")
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    expected_manifest = {
+        "schema_version": 1, "source_validation_sha256": VALIDATION_SHA,
+        "prompt_template_sha256": PROMPT_TEMPLATE_SHA,
+        "ordered_problem_ids_sha256": ORDERED_IDS_SHA,
+        "prompt_export_sha256": PROMPT_EXPORT_SHA, "rows": 32,
+        "fields": list(FIELDS),
+    }
+    if digest != PROMPT_EXPORT_SHA or any(manifest.get(k) != v for k, v in expected_manifest.items()):
+        raise ValueError("prompt-only validation export or provenance manifest is invalid")
+    rows = [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+    if (len(rows) != 32 or any(not isinstance(row, dict) or set(row) != set(FIELDS) for row in rows)
+            or any(row.get("split") != "validation" for row in rows)
+            or any(not all(isinstance(row.get(field), str) for field in FIELDS) for row in rows)
+            or len({row["problem_id"] for row in rows}) != 32):
+        raise ValueError("GPU input must contain exactly 32 prompt-only validation rows")
+    ids_sha = hashlib.sha256("\n".join(row["problem_id"] for row in rows).encode()).hexdigest()
+    if ids_sha != ORDERED_IDS_SHA:
+        raise ValueError("prompt export problem order differs from the frozen validation split")
+    return rows, manifest
+
+
+def validate_aggregate_report(report: dict, *, seed: int, step: int,
+                              worker_id: str, adapter_sha256: str | None = None,
+                              training_run_id: str | None = None,
+                              image_digest: str | None = None) -> None:
+    required = {
+        "schema_version", "evidence_kind", "evaluation_run_id", "request_id", "split",
+        "seed", "step", "evaluator_worker_id", "evaluator_worker_role", "problems",
+        "solved", "pass_at_1", "dataset_sha256", "prompt_export_sha256",
+        "prompt_template_sha256", "ordered_problem_ids_sha256", "candidate_file_sha256",
+        "detail_report_sha256", "adapter_sha256", "training_run_id", "model_revision",
+        "tokenizer_sha256", "policy_sha256", "image_digest", "wall_timeout_seconds",
+        "cpu_timeout_seconds", "failure_counts_by_status", "improved_problems",
+        "regressed_problems",
+    }
+    if "results" in report or not required.issubset(report):
+        raise ValueError("evaluator must return an aggregate-only report with complete provenance")
+    if (type(report.get("seed")) is not int or type(report.get("step")) is not int
+            or report["step"] < 0):
+        raise ValueError("evaluator seed and nonnegative step must be integers")
+    fixed = {
+        "schema_version": 1,
+        "evidence_kind": "EXPLORATORY_SFT_CONTINUATION_GREEDY_VALIDATION_AGGREGATE",
+        "split": "validation", "seed": seed, "step": step,
+        "evaluator_worker_id": worker_id, "evaluator_worker_role": "cpu-evaluator",
+        "problems": 32, "dataset_sha256": VALIDATION_SHA,
+        "prompt_export_sha256": PROMPT_EXPORT_SHA,
+        "prompt_template_sha256": PROMPT_TEMPLATE_SHA,
+        "ordered_problem_ids_sha256": ORDERED_IDS_SHA,
+        "model_revision": MODEL_REVISION, "tokenizer_sha256": MODEL_SHA["tokenizer.json"],
+        "policy_sha256": POLICY_SHA, "wall_timeout_seconds": 60,
+        "cpu_timeout_seconds": 30,
+    }
+    if image_digest is not None:
+        fixed["image_digest"] = image_digest
+    if any(report.get(key) != value for key, value in fixed.items()):
+        raise ValueError("evaluator report provenance, policy, identity, or coverage changed")
+    for key in ("evaluation_run_id", "request_id", "evaluator_worker_id", "adapter_sha256",
+                "training_run_id", "model_revision", "tokenizer_sha256", "image_digest"):
+        if not isinstance(report.get(key), str) or not report[key].strip():
+            raise ValueError(f"evaluator report is missing {key}")
+    if adapter_sha256 is not None and report["adapter_sha256"] != adapter_sha256:
+        raise ValueError("evaluator report is bound to a different adapter")
+    if training_run_id is not None and report["training_run_id"] != training_run_id:
+        raise ValueError("evaluator report is bound to a different training run")
+    for key in ("candidate_file_sha256", "detail_report_sha256"):
+        value = report[key]
+        if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+            raise ValueError(f"evaluator report has invalid {key}")
+    adapter = report["adapter_sha256"]
+    if len(adapter) != 64 or any(c not in "0123456789abcdef" for c in adapter):
+        raise ValueError("evaluator report has invalid adapter_sha256")
+    solved = report.get("solved")
+    if type(solved) is not int or not 0 <= solved <= 32:
+        raise ValueError("evaluator solved count must be an integer between 0 and 32")
+    pass_at_1 = report.get("pass_at_1")
+    if (isinstance(pass_at_1, bool) or not isinstance(pass_at_1, (int, float))
+            or pass_at_1 != solved / 32):
+        raise ValueError("evaluator pass_at_1 does not match solved/problems")
+    counts = report.get("failure_counts_by_status")
+    if (not isinstance(counts, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0
+                                            for k, v in counts.items())
+            or sum(counts.values()) != 32):
+        raise ValueError("failure_counts_by_status must total 32")
+    for key in ("improved_problems", "regressed_problems"):
+        if type(report.get(key)) is not int or not 0 <= report[key] <= 32:
+            raise ValueError(f"{key} must be an aggregate integer count")
 
 
 def write_json(path: Path, value: dict) -> None:
@@ -89,9 +186,9 @@ def verify_live_training_gpu(preflight_gpu: dict, torch_module) -> dict:
 
 class ValidationStopCallback:
     def __new__(cls, *, seed, run_dir, mirror_dir, validation_command, start_step,
-                validation_data, validation_ids, parent_solved, prior_evaluations,
+                validation_data, parent_solved, prior_evaluations,
                 parent_policy_sha256, evaluator_worker_id, wall_budget_seconds, budget_started,
-                prior_budget_seconds, hourly_cost_yuan, parent_results, run_manifest,
+                prior_budget_seconds, hourly_cost_yuan, run_manifest,
                 train_example_count):
         from transformers import TrainerCallback
 
@@ -117,10 +214,6 @@ class ValidationStopCallback:
                 self.run_manifest = run_manifest
                 self.policy_sha256 = parent_policy_sha256
                 self.evaluator_worker_id = evaluator_worker_id
-                self.parent_solved_ids = {
-                    row["problem_id"] for row in parent_results
-                    if row.get("sft", {}).get("solved") is True
-                }
                 self.wall_budget_seconds = wall_budget_seconds
                 self.budget_started = budget_started
                 self.prior_budget_seconds = prior_budget_seconds
@@ -273,24 +366,21 @@ class ValidationStopCallback:
                     seed=seed, step=state.global_step,
                     adapter=str(candidate), output=str(report_path),
                     candidates=str(candidates_path), validation_data=str(validation_data),
-                    worker_id=self.evaluator_worker_id,
+                    worker_id=self.evaluator_worker_id, run_id=run_dir.name,
+                    parent_evaluation_run_id=self.run_manifest["parent_validation"]["evaluation_run_id"],
                 ) for part in validation_command]
                 if not self._run_validation_command(command, control, candidate):
                     return control
                 report = json.loads(report_path.read_text(encoding="utf-8"))
-                if (report.get("split") != "validation" or report.get("problems") != 32
-                        or report.get("seed") != seed or report.get("step") != state.global_step
-                        or report.get("evaluator_worker_id") != self.evaluator_worker_id
-                        or report.get("evaluator_worker_role") != "cpu-evaluator"
-                        or report.get("dataset_sha256") != VALIDATION_SHA
-                        or report.get("wall_timeout_seconds") != 60
-                        or report.get("cpu_timeout_seconds") != 30
-                        or not report.get("policy_sha256")
-                        or not report.get("image_digest")
-                        or not isinstance(report.get("solved"), int)
-                        or not 0 <= report["solved"] <= 32
-                        or [row.get("problem_id") for row in report.get("results", [])] != validation_ids):
-                    raise ValueError("evaluator report must cover exactly 32 validation problems")
+                adapter_hash = sha256(candidate / "adapter_model.safetensors")
+                validate_aggregate_report(
+                    report, seed=seed, step=state.global_step,
+                    worker_id=self.evaluator_worker_id, adapter_sha256=adapter_hash,
+                    training_run_id=run_dir.name,
+                    image_digest=self.run_manifest["parent_validation"]["image_digest"],
+                )
+                if report["candidate_file_sha256"] != sha256(candidates_path):
+                    raise ValueError("evaluator report candidate hash differs from generated candidates")
                 if report["policy_sha256"] != self.policy_sha256:
                     raise ValueError("sandbox policy changed between validation evaluations")
                 observation = self.state.observe(
@@ -302,19 +392,13 @@ class ValidationStopCallback:
                     "report_sha256": sha256(report_path),
                     "report_path": str(report_path),
                     "checkpoint": str(local_latest),
-                    "failure_counts_by_status": {
-                        status: sum(1 for row in report["results"] if row.get("status") == status)
-                        for status in sorted({row.get("status", "UNKNOWN") for row in report["results"]})
-                        if status != "OK"
-                    },
-                    "improved_vs_parent_problem_ids": sorted(
-                        row["problem_id"] for row in report["results"]
-                        if row.get("solved") is True and row["problem_id"] not in self.parent_solved_ids
-                    ),
-                    "regressed_vs_parent_problem_ids": sorted(
-                        row["problem_id"] for row in report["results"]
-                        if row.get("solved") is not True and row["problem_id"] in self.parent_solved_ids
-                    ),
+                    "evaluation_run_id": report["evaluation_run_id"],
+                    "request_id": report["request_id"],
+                    "adapter_sha256": report["adapter_sha256"],
+                    "training_run_id": report["training_run_id"],
+                    "failure_counts_by_status": report["failure_counts_by_status"],
+                    "improved_problems": report["improved_problems"],
+                    "regressed_problems": report["regressed_problems"],
                 })
                 self.evaluations.append(observation)
                 if observation["improved"]:
@@ -351,6 +435,7 @@ def main() -> int:
     parser.add_argument("--adapter-dir", type=Path, required=True)
     parser.add_argument("--train-jsonl", type=Path, required=True)
     parser.add_argument("--validation-jsonl", type=Path, required=True)
+    parser.add_argument("--prompt-export-manifest", type=Path)
     parser.add_argument("--split-audit-report", type=Path, required=True)
     parser.add_argument("--preflight-report", type=Path, required=True)
     parser.add_argument("--run-dir", type=Path, required=True)
@@ -359,7 +444,7 @@ def main() -> int:
     parser.add_argument("--resume-from", type=Path)
     parser.add_argument("--mirror-dir", type=Path, required=True,
                         help="persistent checkpoint volume, separate from the run filesystem")
-    parser.add_argument("--validation-command", nargs="+", required=True)
+    parser.add_argument("--validation-command", nargs=argparse.REMAINDER, required=True)
     parser.add_argument("--batch-size", type=int, required=True)
     parser.add_argument("--gradient-accumulation", type=int, required=True)
     parser.add_argument("--spend-ceiling-yuan", type=float, required=True)
@@ -368,6 +453,10 @@ def main() -> int:
     parser.add_argument("--evaluator-worker-id", required=True,
                         help="expected identity configured on the separate CPU/gVisor worker")
     args = parser.parse_args()
+
+    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", args.run_dir.name)
+            or args.run_dir.name in {".", ".."}):
+        raise ValueError("run directory name must be a safe evaluator manifest run ID")
 
     if args.spend_ceiling_yuan <= 0 or args.hourly_cost_yuan <= 0:
         raise ValueError("spend ceiling and current hourly rate must be positive")
@@ -381,14 +470,9 @@ def main() -> int:
         raise ValueError("parent adapter hash differs from the frozen seed manifest")
     if canonical_data_sha256(args.train_jsonl) != TRAIN_SHA:
         raise ValueError("train data hash differs from frozen v9 train split")
-    if canonical_data_sha256(args.validation_jsonl) != VALIDATION_SHA:
-        raise ValueError("validation data hash differs from frozen v9 validation split")
-    validation_rows = [json.loads(line) for line in args.validation_jsonl.read_text(
-        encoding="utf-8").splitlines() if line.strip()]
-    validation_ids = [row.get("problem_id") for row in validation_rows]
-    if (len(validation_rows) != 32 or any(row.get("split") != "validation" for row in validation_rows)
-            or len(set(validation_ids)) != 32):
-        raise ValueError("expected 32 unique frozen validation rows")
+    _, prompt_manifest = load_prompt_export(
+        args.validation_jsonl, args.prompt_export_manifest
+    )
     split_audit = json.loads(args.split_audit_report.read_text(encoding="utf-8"))
     if (split_audit.get("status") != "PASS"
             or split_audit.get("splits", {}).get("train", {}).get("sha256_lf_normalized") != TRAIN_SHA
@@ -398,15 +482,15 @@ def main() -> int:
             or split_audit.get("test_rows_exported") is not False):
         raise ValueError("PASS split-disjointness report for the frozen v9 partitions is required")
     parent_report = json.loads(args.parent_report.read_text(encoding="utf-8"))
-    if (parent_report.get("split") != "validation" or parent_report.get("problems") != 32
-            or parent_report.get("sft_solved") != args.parent_solved
-            or parent_report.get("dataset_sha256") not in {VALIDATION_SHA, VALIDATION_WINDOWS_RAW_SHA}
-            or parent_report.get("policy_sha256") is None
-            or parent_report.get("metadata", {}).get("sft_adapter_sha256") != PARENTS[args.seed]
-            or parent_report.get("metadata", {}).get("tokenizer_sha256") != MODEL_SHA["tokenizer.json"]
-            or parent_report.get("metadata", {}).get("base_model", {}).get("revision") != MODEL_REVISION
-            or [row.get("problem_id") for row in parent_report.get("results", [])] != validation_ids):
-        raise ValueError("parent score must be a complete 32-row validation report for this adapter")
+    if type(parent_report.get("step")) is not int:
+        raise ValueError("parent aggregate must identify its source evaluation step")
+    validate_aggregate_report(
+        parent_report, seed=args.seed, step=parent_report["step"],
+        worker_id=parent_report.get("evaluator_worker_id"), adapter_sha256=PARENTS[args.seed],
+        training_run_id=args.run_dir.name,
+    )
+    if parent_report.get("solved") != args.parent_solved:
+        raise ValueError("parent aggregate solved count differs from --parent-solved")
     preflight = json.loads(args.preflight_report.read_text(encoding="utf-8"))
     if preflight.get("status") != "PASS" or preflight.get("gpu", {}).get("role") != "training":
         raise ValueError("PASS training-GPU preflight is required")
@@ -465,6 +549,7 @@ def main() -> int:
         name: sha256(ROOT / path) for name, path in {
             "runner": "scripts/run_sft_continuation.py",
             "generator": "scripts/generate_sft_continuation.py",
+            "prompt_exporter": "scripts/export_sft_validation_prompts.py",
             "scorer": "scripts/score_sft_continuation.py",
             "gpu_preflight": "scripts/gpu_preflight.py",
             "gpu_identity": "src/python_fixer/training/gpu_identity.py",
@@ -484,15 +569,20 @@ def main() -> int:
         }.items()
     }
     protocol_identity = {
+        "run_id": args.run_dir.name,
         "seed": args.seed,
         "parent_adapter_sha256": PARENTS[args.seed],
         "parent_validation_report_sha256": sha256(args.parent_report),
+        "parent_evaluation_run_id": parent_report["evaluation_run_id"],
         "parent_solved": args.parent_solved,
         "parent_policy_sha256": parent_report["policy_sha256"],
         "base_model_revision": MODEL_REVISION,
         "base_model_files_sha256": MODEL_SHA,
         "train_sha256_lf_normalized": TRAIN_SHA,
         "validation_sha256_lf_normalized": VALIDATION_SHA,
+        "prompt_export_sha256": PROMPT_EXPORT_SHA,
+        "prompt_template_sha256": PROMPT_TEMPLATE_SHA,
+        "ordered_problem_ids_sha256": ORDERED_IDS_SHA,
         "split_audit_sha256": sha256(args.split_audit_report),
         "preflight_sha256": sha256(args.preflight_report),
         "gpu_uuid": live_gpu_identity["uuid"],
@@ -561,6 +651,7 @@ def main() -> int:
 
     started = datetime.now(timezone.utc)
     manifest = {
+        "run_id": args.run_dir.name,
         "status": "RUNNING",
         "run_type": "SFT_ADAPTER_CONTINUATION_FRESH_OPTIMIZER",
         "seed": args.seed,
@@ -571,8 +662,13 @@ def main() -> int:
         "train_sha256": TRAIN_SHA,
         "train_raw_file_sha256": sha256(args.train_jsonl),
         "validation_sha256_lf_normalized": VALIDATION_SHA,
-        "validation_raw_file_sha256": sha256(args.validation_jsonl),
-        "dataset_hash_normalization": "CRLF converted to LF before historical SHA-256 comparison",
+        "validation_prompt_export_sha256": sha256(args.validation_jsonl),
+        "prompt_export_manifest_sha256": sha256(
+            args.prompt_export_manifest or args.validation_jsonl.with_suffix(
+                args.validation_jsonl.suffix + ".manifest.json")
+        ),
+        "prompt_export_manifest": prompt_manifest,
+        "dataset_hash_normalization": "GPU input is prompt-only JSONL; full validation remains evaluator-side",
         "test_sha256_audit_only": TEST_SHA,
         "preflight_sha256": sha256(args.preflight_report),
         "parent_validation_report_sha256": sha256(args.parent_report),
@@ -582,6 +678,11 @@ def main() -> int:
             "pass_at_1": args.parent_solved / 32,
             "adapter_sha256": PARENTS[args.seed],
             "policy_sha256": parent_report["policy_sha256"],
+            "evaluation_run_id": parent_report["evaluation_run_id"],
+            "training_run_id": parent_report["training_run_id"],
+            "model_revision": parent_report["model_revision"],
+            "tokenizer_sha256": parent_report["tokenizer_sha256"],
+            "image_digest": parent_report["image_digest"],
         },
         "split_audit_sha256": sha256(args.split_audit_report),
         "mirror_root": str(args.mirror_dir),
@@ -683,7 +784,7 @@ def main() -> int:
     callback = ValidationStopCallback(
         seed=args.seed, run_dir=args.run_dir, mirror_dir=args.mirror_dir,
         validation_command=args.validation_command,
-        validation_data=args.validation_jsonl, validation_ids=validation_ids,
+        validation_data=args.validation_jsonl,
         start_step=(json.loads((args.resume_from / "trainer_state.json").read_text(
             encoding="utf-8")).get("global_step", 0) if args.resume_from else 0),
         parent_solved=args.parent_solved, prior_evaluations=prior_evaluations,
@@ -691,7 +792,6 @@ def main() -> int:
         evaluator_worker_id=args.evaluator_worker_id,
         wall_budget_seconds=wall_budget_seconds, budget_started=budget_started,
         prior_budget_seconds=prior_budget_seconds, hourly_cost_yuan=args.hourly_cost_yuan,
-        parent_results=parent_report["results"],
         run_manifest=manifest,
         train_example_count=len(examples),
     )
@@ -757,7 +857,7 @@ def main() -> int:
         "status": ("VALIDATION_PLATEAU" if callback.state.checks_without_improvement >= PATIENCE
                    else "SPEND_CEILING" if callback.stop_reason == "spend_ceiling"
                    else "INTERRUPTED_OR_STEP_LIMIT"),
-        "stop_reason": ("three_valid_evaluations_without_new_best"
+        "stop_reason": ("one_valid_evaluation_without_new_best"
                         if callback.state.checks_without_improvement >= PATIENCE
                         else callback.stop_reason or "trainer_returned_before_plateau"),
         "additional_steps": result.global_step,

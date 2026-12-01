@@ -6,7 +6,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from scripts.run_sft_continuation import verify_live_training_gpu
+from scripts.export_sft_validation_prompts import (
+    canonical_jsonl, export_prompts, parse_prompt_export,
+)
+from scripts import run_sft_continuation as continuation
+from scripts.run_sft_continuation import (
+    validate_aggregate_report, verify_live_training_gpu,
+)
+from scripts.score_sft_continuation import verify_cpu_evaluator
 from python_fixer.training.runs import (
     ValidationPlateau,
     copy_verified_checkpoint,
@@ -16,6 +23,122 @@ from python_fixer.training.runs import (
 
 
 class SFTContinuationStateTests(unittest.TestCase):
+    def test_prompt_export_strips_evaluator_only_fields_and_binds_hashes(self):
+        rows = []
+        for index in range(32):
+            rows.append({
+                "split": "validation", "problem_id": f"p{index}",
+                "behavior": "behavior", "signature": "f()", "buggy_code": "def f(): pass",
+                "reference_code": "must not export", "tests": [{"expected": 1}],
+            })
+        full = ("".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n"
+                     for row in rows)).encode()
+        ids_hash = __import__("hashlib").sha256(
+            "\n".join(row["problem_id"] for row in rows).encode()
+        ).hexdigest()
+        prompts = [{key: row[key] for key in (
+            "split", "problem_id", "behavior", "signature", "buggy_code"
+        )} for row in rows]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data, template = root / "full.jsonl", root / "repair.txt"
+            data.write_bytes(full)
+            template.write_bytes(b"repair template\n")
+            with patch("scripts.export_sft_validation_prompts.FULL_VALIDATION_SHA256",
+                       __import__("hashlib").sha256(full).hexdigest()), \
+                 patch("scripts.export_sft_validation_prompts.PROMPT_TEMPLATE_SHA256",
+                       __import__("hashlib").sha256(template.read_bytes()).hexdigest()), \
+                 patch("scripts.export_sft_validation_prompts.ORDERED_PROBLEM_IDS_SHA256", ids_hash), \
+                 patch("scripts.export_sft_validation_prompts.PROMPT_EXPORT_SHA256",
+                       __import__("hashlib").sha256(canonical_jsonl(prompts)).hexdigest()):
+                exported, manifest = export_prompts(data, template)
+        self.assertEqual(exported, prompts)
+        self.assertEqual(set(exported[0]), {
+            "split", "problem_id", "behavior", "signature", "buggy_code"
+        })
+        self.assertEqual(manifest["ordered_problem_ids_sha256"], ids_hash)
+
+    def test_aggregate_validation_rejects_detailed_results(self):
+        with self.assertRaisesRegex(ValueError, "aggregate-only"):
+            validate_aggregate_report({"results": []}, seed=17, step=25, worker_id="worker")
+
+    def test_gpu_prompt_parser_rejects_full_rows_even_when_content_hash_matches(self):
+        rows = [{
+            "split": "validation", "problem_id": f"p{index}",
+            "behavior": "behavior", "signature": "f()", "buggy_code": "def f(): pass",
+            "reference_code": "must not reach GPU",
+        } for index in range(32)]
+        raw = canonical_jsonl(rows)
+        digest = __import__("hashlib").sha256(raw).hexdigest()
+        with patch("scripts.export_sft_validation_prompts.PROMPT_EXPORT_SHA256", digest):
+            with self.assertRaisesRegex(ValueError, "exact field allowlist"):
+                parse_prompt_export(raw)
+
+    def test_aggregate_validation_accepts_provenance_bound_summary(self):
+        report = {
+            "schema_version": 1,
+            "evidence_kind": "EXPLORATORY_SFT_CONTINUATION_GREEDY_VALIDATION_AGGREGATE",
+            "evaluation_run_id": "eval-uuid", "request_id": "request-uuid",
+            "split": "validation", "seed": 17, "step": 25,
+            "evaluator_worker_id": "cpu-eval", "evaluator_worker_role": "cpu-evaluator",
+            "problems": 32, "solved": 5, "pass_at_1": 5 / 32,
+            "dataset_sha256": continuation.VALIDATION_SHA,
+            "prompt_export_sha256": continuation.PROMPT_EXPORT_SHA,
+            "prompt_template_sha256": continuation.PROMPT_TEMPLATE_SHA,
+            "ordered_problem_ids_sha256": continuation.ORDERED_IDS_SHA,
+            "candidate_file_sha256": "a" * 64, "detail_report_sha256": "b" * 64,
+            "adapter_sha256": "c" * 64, "training_run_id": "sft-run-17",
+            "model_revision": continuation.MODEL_REVISION,
+            "tokenizer_sha256": continuation.MODEL_SHA["tokenizer.json"],
+            "policy_sha256": continuation.POLICY_SHA,
+            "image_digest": "python@sha256:fixture", "wall_timeout_seconds": 60,
+            "cpu_timeout_seconds": 30,
+            "failure_counts_by_status": {"OK": 5, "COMPILE_ERROR": 27},
+            "improved_problems": 2, "regressed_problems": 1,
+        }
+        validate_aggregate_report(
+            report, seed=17, step=25, worker_id="cpu-eval",
+            adapter_sha256="c" * 64, training_run_id="sft-run-17",
+        )
+
+    def test_cpu_evaluator_accepts_no_torch_and_no_visible_gpu(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.dict("os.environ", {
+                "PYTHON_FIXER_WORKER_ROLE": "cpu-evaluator",
+                "PYTHON_FIXER_WORKER_ID": "cpu-eval-test",
+                "CUDA_VISIBLE_DEVICES": "",
+            }, clear=True), patch.dict("sys.modules", {"torch": None}):
+                verify_cpu_evaluator("cpu-eval-test", device_dir=Path(temporary))
+
+    def test_cpu_evaluator_rejects_visible_cuda_device(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            env = {
+                "PYTHON_FIXER_WORKER_ROLE": "cpu-evaluator",
+                "PYTHON_FIXER_WORKER_ID": "cpu-eval-test",
+                "CUDA_VISIBLE_DEVICES": "0",
+            }
+            with self.assertRaisesRegex(RuntimeError, "exposes a CUDA device"):
+                verify_cpu_evaluator("cpu-eval-test", environ=env,
+                                     device_dir=Path(temporary), torch_module=None)
+
+    def test_cpu_evaluator_rejects_nvidia_device_node(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            Path(temporary, "nvidia0").touch()
+            env = {"PYTHON_FIXER_WORKER_ROLE": "cpu-evaluator",
+                   "PYTHON_FIXER_WORKER_ID": "cpu-eval-test"}
+            with self.assertRaisesRegex(RuntimeError, "NVIDIA device node"):
+                verify_cpu_evaluator("cpu-eval-test", environ=env,
+                                     device_dir=Path(temporary), torch_module=None)
+
+    def test_cpu_evaluator_rejects_torch_cuda(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            env = {"PYTHON_FIXER_WORKER_ROLE": "cpu-evaluator",
+                   "PYTHON_FIXER_WORKER_ID": "cpu-eval-test"}
+            torch_module = SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: True))
+            with self.assertRaisesRegex(RuntimeError, "through PyTorch"):
+                verify_cpu_evaluator("cpu-eval-test", environ=env,
+                                     device_dir=Path(temporary), torch_module=torch_module)
+
     def test_live_gpu_identity_must_match_preflight(self):
         cuda = SimpleNamespace(
             is_available=lambda: True,
@@ -116,6 +239,17 @@ class SFTContinuationStateTests(unittest.TestCase):
         final = state.observe(split="validation", step=125, solved=19)
         self.assertTrue(final["should_stop"])
         self.assertEqual(final["best_step"], 50)
+
+    def test_continuation_stops_at_first_tie_or_regression(self):
+        from scripts.run_sft_continuation import PATIENCE
+        self.assertEqual(PATIENCE, 1)
+        for solved in (18, 17):
+            state = ValidationPlateau(best_solved=18, total=32, patience=PATIENCE)
+            self.assertTrue(state.observe(split="validation", step=25,
+                                          solved=solved)["should_stop"])
+        state = ValidationPlateau(best_solved=18, total=32, patience=PATIENCE)
+        self.assertFalse(state.observe(split="validation", step=25, solved=19)["should_stop"])
+        self.assertTrue(state.observe(split="validation", step=50, solved=19)["should_stop"])
 
     def test_plateau_rejects_non_validation_and_bad_steps(self):
         state = ValidationPlateau(best_solved=10, total=32)
