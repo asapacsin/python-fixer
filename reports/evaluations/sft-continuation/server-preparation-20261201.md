@@ -38,10 +38,12 @@ Checked: 2026-12-01 (Asia/Shanghai). No training was run.
 - The exact Qwen3-0.6B base revision
   `c1899de289a04d12100db370d81485cdf75e47ca` is staged on persistent storage at
   `/.platform/state/models/qwen3-0.6b-c1899de`, downloaded from `hf-mirror.com`.
-  The model weights (1.5 GB) and tokenizer SHA-256 checks passed against the
-  pinned manifest. The directory includes the pinned revision marker and source
-  record. Hugging Face's direct endpoint had timed out (`HTTP 000`); using the
-  mirror completed staging.
+  SHA-256 checks passed for all seven runtime files, including the 1.5 GB model
+  weights. The resulting manifest is
+  [qwen3-0.6b-c1899de-SHA256SUMS](qwen3-0.6b-c1899de-SHA256SUMS), and the
+  server-side `sha256sum --check` passed against it. The directory includes the
+  pinned revision marker and source record. Hugging Face's direct endpoint had
+  timed out (`HTTP 000`); using the mirror completed staging.
 
 ## Remaining nontraining setup
 
