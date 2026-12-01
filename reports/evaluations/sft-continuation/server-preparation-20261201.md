@@ -75,6 +75,16 @@ split files match the frozen normalized hashes, and the three parent adapter
 weights match their manifest hashes. Existing 32-row parent evaluation reports
 are present.
 
+Those old per-seed reports do not yet provide valid continuation baselines for
+all three seeds. They record 10/32, 7/32 and 4/32 for seeds 17, 29 and 43. The
+seed 17 file binds its adapter hash; the seed 29 and 43 files have no metadata
+block, so they do not bind scores to the frozen parent hashes. The separate
+aggregate extended-policy summary reports
+18/32, 17/32 and 17/32, respectively, and does not replace each required
+per-problem parent report. The continuation must therefore rescore all three
+starting adapters under the frozen 60-second/30-CPU-second policy on the
+separate evaluator before any update.
+
 Python 3.12.3 still has no training packages. An isolated venv was created on
 `/.platform/state`, and pip was bootstrapped there because the system Python
 does not include `ensurepip`. The hash-locked install reached a 594 MB CUDA
