@@ -76,30 +76,9 @@ def directory_hashes(directory: Path) -> dict[str, str]:
 
 def verify_live_training_gpu(preflight_gpu: dict, torch_module) -> dict:
     """Reject a preflight report unless it names the CUDA device used now."""
-    cuda = torch_module.cuda
-    if not cuda.is_available():
-        raise RuntimeError("CUDA is unavailable; cannot verify the preflight GPU")
-    device = int(cuda.current_device())
-    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
-    if visible is None:
-        selector = str(device)
-    else:
-        selectors = [item.strip() for item in visible.split(",")]
-        if device >= len(selectors) or not selectors[device]:
-            raise RuntimeError("CUDA_VISIBLE_DEVICES does not map the active CUDA device")
-        selector = selectors[device]
-    result = subprocess.run(
-        ["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader", "-i", selector],
-        check=True, capture_output=True, text=True,
-    )
-    uuids = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    if len(uuids) != 1:
-        raise RuntimeError("could not establish one live GPU UUID for the active CUDA device")
-    live = {
-        "name": cuda.get_device_name(device).strip(),
-        "device": device,
-        "uuid": uuids[0],
-    }
+    from python_fixer.training.gpu_identity import live_cuda_gpu_identity
+
+    live = live_cuda_gpu_identity(torch_module)
     for field in ("name", "device", "uuid"):
         if preflight_gpu.get(field) != live[field]:
             raise ValueError(
@@ -487,6 +466,8 @@ def main() -> int:
             "runner": "scripts/run_sft_continuation.py",
             "generator": "scripts/generate_sft_continuation.py",
             "scorer": "scripts/score_sft_continuation.py",
+            "gpu_preflight": "scripts/gpu_preflight.py",
+            "gpu_identity": "src/python_fixer/training/gpu_identity.py",
             "split_audit": "scripts/audit_sft_continuation_splits.py",
             "continuation_config": "configs/sft-validation-continuation.json",
             "spec": "specs/10-sft-validation-continuation.md",

@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,10 +24,14 @@ class SFTContinuationStateTests(unittest.TestCase):
         )
         torch = SimpleNamespace(cuda=cuda)
         preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-live"}
-        with patch("scripts.run_sft_continuation.subprocess.run",
-                   return_value=SimpleNamespace(stdout="GPU-live\n")) as run:
-            self.assertEqual(verify_live_training_gpu(preflight, torch), preflight)
-        self.assertEqual(run.call_args.args[0][-1], "0")
+        with patch.dict(os.environ, {}, clear=True):
+            with patch("scripts.run_sft_continuation.subprocess.run",
+                       side_effect=(SimpleNamespace(stdout="GPU-live\n"),
+                                    SimpleNamespace(stdout="GPU-live\n"))) as run:
+                self.assertEqual(verify_live_training_gpu(preflight, torch), preflight)
+        self.assertEqual(run.call_args_list[0].args[0],
+                         ["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader"])
+        self.assertEqual(run.call_args_list[1].args[0][-1], "GPU-live")
 
     def test_stale_gpu_uuid_cannot_reuse_training_preflight(self):
         cuda = SimpleNamespace(
@@ -36,10 +41,11 @@ class SFTContinuationStateTests(unittest.TestCase):
         )
         torch = SimpleNamespace(cuda=cuda)
         preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-old"}
-        with patch("scripts.run_sft_continuation.subprocess.run",
-                   return_value=SimpleNamespace(stdout="GPU-live\n")):
-            with self.assertRaisesRegex(ValueError, "uuid differs"):
-                verify_live_training_gpu(preflight, torch)
+        with patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "GPU-live"}):
+            with patch("scripts.run_sft_continuation.subprocess.run",
+                       return_value=SimpleNamespace(stdout="GPU-live\n")):
+                with self.assertRaisesRegex(ValueError, "uuid differs"):
+                    verify_live_training_gpu(preflight, torch)
 
     def test_live_gpu_uuid_uses_cuda_visible_device_mapping(self):
         cuda = SimpleNamespace(
@@ -54,6 +60,20 @@ class SFTContinuationStateTests(unittest.TestCase):
                        return_value=SimpleNamespace(stdout="GPU-second\n")) as run:
                 self.assertEqual(verify_live_training_gpu(preflight, torch), preflight)
         self.assertEqual(run.call_args.args[0][-1], "GPU-second")
+
+    def test_unmapped_multi_gpu_host_fails_closed(self):
+        cuda = SimpleNamespace(
+            is_available=lambda: True,
+            current_device=lambda: 0,
+            get_device_name=lambda device: "NVIDIA H200",
+        )
+        torch = SimpleNamespace(cuda=cuda)
+        preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-first"}
+        with patch.dict(os.environ, {}, clear=True):
+            with patch("scripts.run_sft_continuation.subprocess.run",
+                       return_value=SimpleNamespace(stdout="GPU-first\nGPU-second\n")):
+                with self.assertRaisesRegex(RuntimeError, "set CUDA_VISIBLE_DEVICES"):
+                    verify_live_training_gpu(preflight, torch)
 
     def test_plateau_resets_only_on_new_validation_best(self):
         state = ValidationPlateau(best_solved=18, total=32, patience=3)

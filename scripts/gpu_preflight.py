@@ -144,15 +144,12 @@ def verify_gpu(expected_name: str) -> dict:
         fail("CUDA is unavailable")
     if not torch.cuda.is_bf16_supported():
         fail("GPU does not support BF16")
-    device = torch.cuda.current_device()
-    uuid_result = subprocess.run(
-        ["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader", "-i", str(device)],
-        check=True, capture_output=True, text=True,
-    )
-    gpu_uuid = uuid_result.stdout.strip()
-    if not gpu_uuid or "\n" in gpu_uuid:
-        fail("could not establish a single actual GPU UUID")
-    name = torch.cuda.get_device_name(device)
+    from python_fixer.training.gpu_identity import live_cuda_gpu_identity
+
+    live_gpu = live_cuda_gpu_identity(torch)
+    device = live_gpu["device"]
+    gpu_uuid = live_gpu["uuid"]
+    name = live_gpu["name"]
     if "推理" in name or "inference" in name.casefold():
         fail("the active GPU is designated for inference and cannot be used for SFT")
     if name.strip() != expected_name.strip():
