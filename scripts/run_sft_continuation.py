@@ -79,7 +79,7 @@ def verify_live_training_gpu(preflight_gpu: dict, torch_module) -> dict:
     from python_fixer.training.gpu_identity import live_cuda_gpu_identity
 
     live = live_cuda_gpu_identity(torch_module)
-    for field in ("name", "device", "uuid"):
+    for field in ("name", "device", "uuid", "total_memory_bytes"):
         if preflight_gpu.get(field) != live[field]:
             raise ValueError(
                 f"live GPU {field} differs from the recorded preflight; rerun preflight"
@@ -498,6 +498,7 @@ def main() -> int:
         "gpu_uuid": live_gpu_identity["uuid"],
         "gpu_name": live_gpu_identity["name"],
         "gpu_device": live_gpu_identity["device"],
+        "gpu_total_memory_bytes": live_gpu_identity["total_memory_bytes"],
         "evaluator_worker_id": args.evaluator_worker_id,
         "validation_command_sha256": hashlib.sha256(json.dumps(
             args.validation_command, separators=(",", ":")

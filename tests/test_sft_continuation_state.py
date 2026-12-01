@@ -20,10 +20,13 @@ class SFTContinuationStateTests(unittest.TestCase):
         cuda = SimpleNamespace(
             is_available=lambda: True,
             current_device=lambda: 0,
+            device_count=lambda: 1,
+            mem_get_info=lambda device: (0, 80 * 1024**3),
             get_device_name=lambda device: "NVIDIA H200",
         )
         torch = SimpleNamespace(cuda=cuda)
-        preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-live"}
+        preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-live",
+                     "total_memory_bytes": 80 * 1024**3}
         with patch.dict(os.environ, {}, clear=True):
             with patch("scripts.run_sft_continuation.subprocess.run",
                        side_effect=(SimpleNamespace(stdout="GPU-live\n"),
@@ -37,10 +40,13 @@ class SFTContinuationStateTests(unittest.TestCase):
         cuda = SimpleNamespace(
             is_available=lambda: True,
             current_device=lambda: 0,
+            device_count=lambda: 1,
+            mem_get_info=lambda device: (0, 80 * 1024**3),
             get_device_name=lambda device: "NVIDIA H200",
         )
         torch = SimpleNamespace(cuda=cuda)
-        preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-old"}
+        preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-old",
+                     "total_memory_bytes": 80 * 1024**3}
         with patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "GPU-live"}):
             with patch("scripts.run_sft_continuation.subprocess.run",
                        return_value=SimpleNamespace(stdout="GPU-live\n")):
@@ -51,10 +57,13 @@ class SFTContinuationStateTests(unittest.TestCase):
         cuda = SimpleNamespace(
             is_available=lambda: True,
             current_device=lambda: 1,
+            device_count=lambda: 2,
+            mem_get_info=lambda device: (0, 80 * 1024**3),
             get_device_name=lambda device: "NVIDIA H200",
         )
         torch = SimpleNamespace(cuda=cuda)
-        preflight = {"name": "NVIDIA H200", "device": 1, "uuid": "GPU-second"}
+        preflight = {"name": "NVIDIA H200", "device": 1, "uuid": "GPU-second",
+                     "total_memory_bytes": 80 * 1024**3}
         with patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "GPU-first,GPU-second"}):
             with patch("scripts.run_sft_continuation.subprocess.run",
                        return_value=SimpleNamespace(stdout="GPU-second\n")) as run:
@@ -65,14 +74,34 @@ class SFTContinuationStateTests(unittest.TestCase):
         cuda = SimpleNamespace(
             is_available=lambda: True,
             current_device=lambda: 0,
+            device_count=lambda: 2,
+            mem_get_info=lambda device: (0, 80 * 1024**3),
             get_device_name=lambda device: "NVIDIA H200",
         )
         torch = SimpleNamespace(cuda=cuda)
-        preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-first"}
+        preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-first",
+                     "total_memory_bytes": 80 * 1024**3}
         with patch.dict(os.environ, {}, clear=True):
             with patch("scripts.run_sft_continuation.subprocess.run",
                        return_value=SimpleNamespace(stdout="GPU-first\nGPU-second\n")):
                 with self.assertRaisesRegex(RuntimeError, "set CUDA_VISIBLE_DEVICES"):
+                    verify_live_training_gpu(preflight, torch)
+
+    def test_changed_visible_gpu_memory_fails_even_when_parent_uuid_matches(self):
+        cuda = SimpleNamespace(
+            is_available=lambda: True,
+            current_device=lambda: 0,
+            device_count=lambda: 1,
+            mem_get_info=lambda device: (0, 20 * 1024**3),
+            get_device_name=lambda device: "NVIDIA H200",
+        )
+        torch = SimpleNamespace(cuda=cuda)
+        preflight = {"name": "NVIDIA H200", "device": 0, "uuid": "GPU-parent",
+                     "total_memory_bytes": 80 * 1024**3}
+        with patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "GPU-parent"}):
+            with patch("scripts.run_sft_continuation.subprocess.run",
+                       return_value=SimpleNamespace(stdout="GPU-parent\n")):
+                with self.assertRaisesRegex(ValueError, "total_memory_bytes differs"):
                     verify_live_training_gpu(preflight, torch)
 
     def test_plateau_resets_only_on_new_validation_best(self):

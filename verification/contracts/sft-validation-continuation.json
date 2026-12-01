@@ -58,7 +58,7 @@
     "Verify parent adapter hashes and pinned model/tokenizer/data hashes",
     "Verify all train, validation, and test partitions are disjoint by problem, source function, source family, and exact normalized code",
     "Pass GPU training preflight with finite nonzero LoRA gradients, frozen base weights, peak memory and throughput recorded",
-    "At run start match the live CUDA device name, ordinal and UUID against the PASS preflight report; require explicit CUDA_VISIBLE_DEVICES if the host exposes multiple GPUs",
+    "At run start match the live CUDA device name, ordinal, UUID and total VRAM against the PASS preflight report; require explicit CUDA_VISIBLE_DEVICES if the host exposes multiple GPUs or MIG instances",
     "Score each parent adapter on all 32 validation rows before its continuation",
     "Perform an interrupted-save-fresh-process optimizer/RNG resume check and verify all manifest hashes locally before full training",
     "At every 25 additional updates score all 32 validation rows with the frozen greedy protocol and record per-problem outcomes",

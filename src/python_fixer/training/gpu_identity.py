@@ -35,6 +35,11 @@ def live_cuda_gpu_identity(torch_module, *, environ=None, run=None) -> dict:
     if not cuda.is_available():
         raise RuntimeError("CUDA is unavailable")
     device = int(cuda.current_device())
+    environ = os.environ if environ is None else environ
+    if environ.get("CUDA_VISIBLE_DEVICES") is None and int(cuda.device_count()) != 1:
+        raise RuntimeError(
+            "set CUDA_VISIBLE_DEVICES explicitly when multiple CUDA devices or MIG instances are visible"
+        )
     selector = visible_device_selector(device, environ=environ, run=run)
     result = run(
         ["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader", "-i", selector],
@@ -47,4 +52,5 @@ def live_cuda_gpu_identity(torch_module, *, environ=None, run=None) -> dict:
         "name": cuda.get_device_name(device).strip(),
         "device": device,
         "uuid": uuids[0],
+        "total_memory_bytes": int(cuda.mem_get_info(device)[1]),
     }
