@@ -74,6 +74,40 @@ def directory_hashes(directory: Path) -> dict[str, str]:
     }
 
 
+def verify_live_training_gpu(preflight_gpu: dict, torch_module) -> dict:
+    """Reject a preflight report unless it names the CUDA device used now."""
+    cuda = torch_module.cuda
+    if not cuda.is_available():
+        raise RuntimeError("CUDA is unavailable; cannot verify the preflight GPU")
+    device = int(cuda.current_device())
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is None:
+        selector = str(device)
+    else:
+        selectors = [item.strip() for item in visible.split(",")]
+        if device >= len(selectors) or not selectors[device]:
+            raise RuntimeError("CUDA_VISIBLE_DEVICES does not map the active CUDA device")
+        selector = selectors[device]
+    result = subprocess.run(
+        ["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader", "-i", selector],
+        check=True, capture_output=True, text=True,
+    )
+    uuids = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if len(uuids) != 1:
+        raise RuntimeError("could not establish one live GPU UUID for the active CUDA device")
+    live = {
+        "name": cuda.get_device_name(device).strip(),
+        "device": device,
+        "uuid": uuids[0],
+    }
+    for field in ("name", "device", "uuid"):
+        if preflight_gpu.get(field) != live[field]:
+            raise ValueError(
+                f"live GPU {field} differs from the recorded preflight; rerun preflight"
+            )
+    return live
+
+
 class ValidationStopCallback:
     def __new__(cls, *, seed, run_dir, mirror_dir, validation_command, start_step,
                 validation_data, validation_ids, parent_solved, prior_evaluations,
@@ -397,6 +431,8 @@ def main() -> int:
     preflight = json.loads(args.preflight_report.read_text(encoding="utf-8"))
     if preflight.get("status") != "PASS" or preflight.get("gpu", {}).get("role") != "training":
         raise ValueError("PASS training-GPU preflight is required")
+    import torch
+    live_gpu_identity = verify_live_training_gpu(preflight["gpu"], torch)
     if "推理" in preflight["gpu"].get("name", "") or "inference" in preflight["gpu"].get("name", "").casefold():
         raise ValueError("inference GPU cannot run this continuation")
     if (preflight.get("model", {}).get("revision") != MODEL_REVISION
@@ -478,7 +514,9 @@ def main() -> int:
         "validation_sha256_lf_normalized": VALIDATION_SHA,
         "split_audit_sha256": sha256(args.split_audit_report),
         "preflight_sha256": sha256(args.preflight_report),
-        "gpu_uuid": preflight["gpu"].get("uuid"),
+        "gpu_uuid": live_gpu_identity["uuid"],
+        "gpu_name": live_gpu_identity["name"],
+        "gpu_device": live_gpu_identity["device"],
         "evaluator_worker_id": args.evaluator_worker_id,
         "validation_command_sha256": hashlib.sha256(json.dumps(
             args.validation_command, separators=(",", ":")
@@ -585,6 +623,7 @@ def main() -> int:
             **source_hashes,
         },
         "hardware": preflight["gpu"],
+        "live_gpu_identity": live_gpu_identity,
     }
     write_json(args.run_dir / "run-manifest.json", manifest)
     mirror_run = args.mirror_dir / f"seed-{args.seed}" / "runs" / args.run_dir.name

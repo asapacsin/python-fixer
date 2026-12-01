@@ -79,7 +79,9 @@ must be assessed through validation. It has no demonstrated optimality here.
 
 Before the paid run, verify backward/optimizer support on the active GPU. The
 current node reports an inference card, so training capability remains unverified.
-Use a brief train-only throughput and memory check to choose a microbatch and
+At launch, compare the live CUDA device name, ordinal and UUID with the PASS
+preflight report; reject a stale report if any differ. Use a brief train-only
+throughput and memory check to choose a microbatch and
 matching accumulation factor with effective batch 16. Record the chosen pair and
 use it for all three seeds. Benchmark gradient checkpointing on/off if memory
 permits. Preserve masking and sample membership and retain device memory headroom.
