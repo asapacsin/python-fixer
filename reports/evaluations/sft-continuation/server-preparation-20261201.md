@@ -1,12 +1,12 @@
 # SFT continuation server preparation
 
-Checked: 2026-12-01 (Asia/Shanghai). No training was run.
+Initial check: 2026-12-01 (Asia/Shanghai). No training was run at that check.
 
 ## Server and durable storage
 
 - SSH to `root@221.5.60.34` succeeded using the PC-side key. The key contents
   were not copied or printed.
-- The active node reports an inference accelerator with 32,607 MiB VRAM,
+- The node initially reported an inference accelerator with 32,607 MiB VRAM,
   Python 3.12.3, and no `torch`, `transformers`, `peft`, or `trl`
   installation.
 - `runsc`, Docker, and an evaluator listener or mounted evaluator credentials
@@ -52,9 +52,41 @@ Checked: 2026-12-01 (Asia/Shanghai). No training was run.
 
 ## Remaining nontraining setup
 
-The active node is still the inference type. It lacks PyTorch, Transformers,
-PEFT, TRL, Accelerate, Datasets, and the separate CPU/gVisor evaluator service.
+At the initial check the node was still the inference type. It lacked PyTorch,
+Transformers, PEFT, TRL, Accelerate, Datasets, and the separate CPU/gVisor
+evaluator service.
 The separate evaluator route also needs an authenticated endpoint and
 credentials on the eventual training node. The runner will reject launch
 without the training GPU preflight, evaluator report, and persistent checkpoint
 volume. The full SFT remains not started.
+
+## Recheck after the node switch
+
+Checked again on 2026-12-01 at 16:05 Asia/Shanghai. The node is now advertising
+`高性能训练卡`, with 143,771 MiB VRAM, GPU UUID
+`GPU-df1192e5-d6a2-fa39-f2b6-45f5e94ba662`, driver 590.44.01 and CUDA 13.1
+driver support. This is evidence of the provider's training-card label only;
+PyTorch backward/optimizer support and the required SFT preflight are still
+unverified.
+
+The persistent checkout is clean at `f723780`. The staged base model and all
+three parent adapter hashes remain present. Rechecked train, validation and test
+split files match the frozen normalized hashes, and the three parent adapter
+weights match their manifest hashes. Existing 32-row parent evaluation reports
+are present.
+
+Python 3.12.3 still has no training packages. An isolated venv was created on
+`/.platform/state`, and pip was bootstrapped there because the system Python
+does not include `ensurepip`. The hash-locked install reached a 594 MB CUDA
+dependency download at under 1 MB/s and was stopped before installing the
+training stack; no training or optimizer update was run. The node's system CUDA
+12.4 libraries are present, but that alone does not prove the locked PyTorch
+stack works with this card.
+
+The separate CPU evaluator is still absent: no `runsc`, Docker/Podman runtime,
+evaluator process, endpoint, or worker credentials were found. The active SFT
+protocol requires this separate gVisor worker for every validation score, so the
+three-seed continuation cannot start until that route is available. The actual
+provider billing rate for this switched node was not accessible from SSH; the
+historical rate shown in the earlier screenshot is not treated as a verified
+current rate. Therefore the spend ceiling and full-run budget are not frozen.
