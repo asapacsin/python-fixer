@@ -26,6 +26,8 @@
     "required": true,
     "must_be_mounted": true,
     "must_be_different_filesystem_from_run": true,
+    "default_server_path": "/.platform/state/python-fixer-sft-checkpoints",
+    "pc_copy_destination": "D:/桌面/python-fixer/outputs/sft-validation-continuation",
     "verification": "SHA-256 manifest read-back"
   },
   "optimizer": {
