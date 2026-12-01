@@ -1,0 +1,53 @@
+{
+  "status": "SFT_ADAPTER_CONTINUATION_FRESH_OPTIMIZER",
+  "seeds": [17, 29, 43],
+  "base_model": "Qwen/Qwen3-0.6B",
+  "model_revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "train_rows": 391,
+  "train_sha256": "3cc3007c724d89692b24573af28f3882aba9407edabc4d07734ad8dfbcc67928",
+  "validation_rows": 32,
+  "validation_sha256_lf_normalized": "2b8b2a47ac3686d826ab8b764415cc163efe9b584e02853f4269fadd5c6e8c60",
+  "validation_sha256_windows_raw": "5cc7e23ba5ae87b14a5e0eaf0e1e5ea89fb6c572b1d36e4d20b3fee543015578",
+  "test_rows_audit_only": 30,
+  "test_sha256_lf_normalized": "2f656913b1d80f0ae02a488856927201842cf3595c04b6f1313897b396b18ba9",
+  "dataset_hash_normalization": "CRLF converted to LF before frozen SHA-256 verification",
+  "evaluation_interval_steps": 25,
+  "early_stopping_patience": 3,
+  "max_new_tokens": 512,
+  "generation": {"do_sample": false, "enable_thinking": false},
+  "sandbox": {"wall_timeout_seconds": 60, "cpu_timeout_seconds": 30},
+  "evaluator": {
+    "role": "cpu-evaluator",
+    "separate_worker_required": true,
+    "worker_identity_required": true,
+    "gvisor_required": true
+  },
+  "checkpoint_mirror": {
+    "required": true,
+    "must_be_mounted": true,
+    "must_be_different_filesystem_from_run": true,
+    "verification": "SHA-256 manifest read-back"
+  },
+  "optimizer": {
+    "name": "adamw_torch",
+    "learning_rate": 0.00002,
+    "scheduler": "constant_with_warmup",
+    "warmup_steps": 5,
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "effective_batch_size": 16
+  },
+  "trainer": {
+    "max_length": 2048,
+    "completion_only_loss": true,
+    "assistant_only_loss": false,
+    "packing": false,
+    "bf16": true,
+    "gradient_checkpointing": true,
+    "save_steps": 25,
+    "logging_steps": 5,
+    "include_num_input_tokens_seen": true,
+    "report_to": "none"
+  },
+  "test_split_used": false
+}

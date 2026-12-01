@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "task_id": "sft-validation-continuation",
+  "milestone": "M3 continuation",
+  "status": "IMPLEMENTED_CODE_REVIEWED_EXTERNAL_GATES_PENDING",
+  "goal": "Continue SFT from the saved seed 17, 29, and 43 adapters, select each seed's best checkpoint with validation pass@1, and preserve full resume checkpoints and complete training records locally.",
+  "hypothesis": "More SFT updates may improve greedy repair accuracy beyond the existing 50-step adapters. Stop each seed after three consecutive valid validation evaluations fail to exceed its best score.",
+  "parents": [
+    {"seed":17,"adapter_sha256":"a9e7892efa7f3a74a4b32eee9375beed66ced49d9af9e8f314c7ca7438710b90"},
+    {"seed":29,"adapter_sha256":"1a0f1ed012e0be7ce1dbf9f2645f1276f40dc9329afe88dcbeec8b2f39cef7db"},
+    {"seed":43,"adapter_sha256":"a2f4366743eb30e4f8e0e8034692012aab1149d20ad84966c11eb74ee6a27bfd"}
+  ],
+  "frozen_inputs": {
+    "base_model": "Qwen/Qwen3-0.6B",
+    "model_revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "train_rows": 391,
+    "train_sha256": "3cc3007c724d89692b24573af28f3882aba9407edabc4d07734ad8dfbcc67928",
+    "validation_rows": 32,
+    "validation_sha256_lf_normalized": "2b8b2a47ac3686d826ab8b764415cc163efe9b584e02853f4269fadd5c6e8c60",
+    "test_rows": 30,
+    "test_used": false,
+    "parent_optimizer_state": "UNRECOVERED; start fresh optimizer for each saved adapter"
+  },
+  "evaluation": {
+    "metric": "greedy repair pass@1",
+    "interval_additional_updates": 25,
+    "wall_timeout_seconds": 60,
+    "cpu_timeout_seconds": 30,
+    "sandbox": "gVisor on separate CPU worker",
+    "stop_patience_valid_evaluations": 3,
+    "best_score_tie_break": "earliest update",
+    "baseline_evaluation_required": true
+  },
+  "approved_paths": [
+    "specs/10-sft-validation-continuation.md",
+    "verification/contracts/sft-validation-continuation.json",
+    "configs/sft-validation-continuation.json",
+    "scripts/audit_sft_continuation_splits.py",
+    "scripts/run_sft_continuation.py",
+    "scripts/generate_sft_continuation.py",
+    "scripts/score_sft_continuation.py",
+    "reports/runs/sft-continuation/**",
+    "reports/evaluations/sft-continuation/**",
+    "tests/test_sft_continuation_state.py"
+  ],
+  "dependencies": [
+    "Three verified parent adapters",
+    "Pinned base model and tokenizer",
+    "Frozen v9 train and validation data",
+    "Separate enforcing gVisor reward/evaluation worker",
+    "Training-class GPU",
+    "Persistent run storage and tested local checkpoint transfer"
+  ],
+  "required_gates": [
+    "Verify parent adapter hashes and pinned model/tokenizer/data hashes",
+    "Verify all train, validation, and test partitions are disjoint by problem, source function, source family, and exact normalized code",
+    "Pass GPU training preflight with finite nonzero LoRA gradients, frozen base weights, peak memory and throughput recorded",
+    "Score each parent adapter on all 32 validation rows before its continuation",
+    "Perform an interrupted-save-fresh-process optimizer/RNG resume check and verify all manifest hashes locally before full training",
+    "At every 25 additional updates score all 32 validation rows with the frozen greedy protocol and record per-problem outcomes",
+    "Stop only on three consecutive valid evaluations without a new best, explicit infrastructure failure, user stop, or frozen spend ceiling",
+    "Save best and latest full checkpoints locally and verify every file hash before node release",
+    "Publish selected adapter weights, aggregate scores, run manifests and training trajectories to GitHub main without optimizer states, credentials, private test payloads, or candidate code"
+  ],
+  "evidence_scope": {
+    "historical_training": "three seeds completed 50 optimizer updates each; about five minutes per run",
+    "historical_evaluation": "exploratory 32-problem validation; not sealed test evidence",
+    "implementation": "CODE_COMPILE_AND_FOCUSED_TESTS_PASS; SPLIT_AUDIT_PASS",
+    "continuation": "NOT_STARTED",
+    "pc_sync_mount_identity": "NOT_VERIFIED",
+    "authenticated_cpu_evaluator_transport": "NOT_VERIFIED",
+    "provider_cost": "NOT_VERIFIED_FROM_PROVIDER_BILLING"
+  },
+  "budget_and_retries": {
+    "user_project_estimate_yuan": 100,
+    "new_spend_ceiling_yuan": "MUST_BE_MEASURED_AND_FROZEN_BEFORE_LAUNCH",
+    "max_retries_per_infrastructure_operation": 3,
+    "retry_only_after_classifying_failure": true,
+    "current_node_role": "inference GPU; not eligible for training run"
+  },
+  "completion": {
+    "all_three_seed_trajectories": false,
+    "best_adapters_locally_hash_verified": false,
+    "full_resume_checkpoints_locally_hash_verified": false,
+    "training_records_published_to_main": false,
+    "independent_read_only_review": "COMPLETED; EXTERNAL_ENDPOINTS_REMAIN_UNVERIFIED"
+  }
+}

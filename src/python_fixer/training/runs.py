@@ -6,6 +6,8 @@ import hashlib
 import json
 import math
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 PRE_RUN_FIELDS = ("study_id", "run_id", "arm", "seed", "hypothesis", "environment_lock_sha256",
@@ -68,6 +70,45 @@ def select_checkpoint(evaluations: list[dict]) -> dict:
     return min((e for e in evaluations if e["pass_at_1"] == best), key=lambda e: e["step"])
 
 
+class ValidationPlateau:
+    """Track best validation pass@1 and stop after consecutive non-improving checks."""
+
+    def __init__(self, best_solved: int, total: int, patience: int = 3,
+                 best_step: int = 0, checks_without_improvement: int = 0):
+        if (total <= 0 or not 0 <= best_solved <= total or patience <= 0
+                or best_step < 0 or not 0 <= checks_without_improvement < patience):
+            raise ValueError("invalid validation stopping parameters")
+        self.total = total
+        self.best_solved = best_solved
+        self.patience = patience
+        self.checks_without_improvement = checks_without_improvement
+        self.best_step = best_step
+
+    def observe(self, *, split: str, step: int, solved: int) -> dict:
+        if split != "validation":
+            raise ValueError("early stopping may only observe validation results")
+        if step <= self.best_step or not 0 <= solved <= self.total:
+            raise ValueError("invalid validation step or solved count")
+        improved = solved > self.best_solved
+        if improved:
+            self.best_solved = solved
+            self.best_step = step
+            self.checks_without_improvement = 0
+        else:
+            self.checks_without_improvement += 1
+        return {
+            "step": step,
+            "solved": solved,
+            "total": self.total,
+            "pass_at_1": solved / self.total,
+            "improved": improved,
+            "best_solved": self.best_solved,
+            "best_step": self.best_step,
+            "checks_without_improvement": self.checks_without_improvement,
+            "should_stop": self.checks_without_improvement >= self.patience,
+        }
+
+
 def _file_hashes(directory: Path) -> dict[str, str]:
     out = {}
     for path in sorted(p for p in directory.rglob("*") if p.is_file() and p.name != MANIFEST_NAME):
@@ -105,6 +146,43 @@ def latest_verified_checkpoint(run_root: Path) -> Path | None:
         if d.is_dir() and suffix.isdigit() and verify_checkpoint(d):
             candidates.append((int(suffix), d))
     return max(candidates)[1] if candidates else None
+
+
+def copy_verified_checkpoint(source: Path, destination: Path, *, replace: bool = False) -> dict:
+    """Copy a sealed checkpoint atomically and verify the copied file hashes."""
+    source = Path(source)
+    destination = Path(destination)
+    if not verify_checkpoint(source):
+        raise ValueError("source checkpoint is missing its manifest or has a hash mismatch")
+    if destination.exists() and not replace:
+        if verify_checkpoint(destination) and _file_hashes(source) == _file_hashes(destination):
+            return json.loads((destination / MANIFEST_NAME).read_text())
+        raise FileExistsError(f"destination exists and is not the same verified checkpoint: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}.", dir=destination.parent))
+    try:
+        shutil.copytree(source, staging, dirs_exist_ok=True)
+        if not verify_checkpoint(staging) or _file_hashes(source) != _file_hashes(staging):
+            raise IOError("checkpoint copy failed manifest verification")
+        if destination.exists():
+            if not replace:
+                raise FileExistsError(f"destination already exists: {destination}")
+            displaced = destination.with_name(f".{destination.name}.previous-{os.getpid()}")
+            if displaced.exists():
+                shutil.rmtree(displaced)
+            os.replace(destination, displaced)
+            try:
+                os.replace(staging, destination)
+            except BaseException:
+                os.replace(displaced, destination)
+                raise
+            shutil.rmtree(displaced)
+        else:
+            os.replace(staging, destination)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return json.loads((destination / MANIFEST_NAME).read_text())
 
 
 def validate_manifest(manifest: dict, *, completed: bool = False) -> list[str]:

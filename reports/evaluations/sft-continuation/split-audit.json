@@ -1,0 +1,33 @@
+{
+  "status": "PASS",
+  "audit": "FROZEN_V9_SPLIT_DISJOINTNESS",
+  "identity_fields_checked_pairwise": [
+    "problem_id",
+    "source_function_id",
+    "source_family_id"
+  ],
+  "code_fields_checked": [
+    "buggy_code",
+    "reference_code"
+  ],
+  "data_hash_normalization": "CRLF converted to LF before historical SHA-256 comparison",
+  "code_normalization": "dedent, LF line endings, trailing whitespace stripped per line",
+  "splits": {
+    "train": {
+      "rows": 391,
+      "sha256_lf_normalized": "3cc3007c724d89692b24573af28f3882aba9407edabc4d07734ad8dfbcc67928",
+      "raw_file_sha256": "3bd16bcfda5ebd16db71055a2190e4fc431c95359d4944b1779c45c147e05f2c"
+    },
+    "validation": {
+      "rows": 32,
+      "sha256_lf_normalized": "2b8b2a47ac3686d826ab8b764415cc163efe9b584e02853f4269fadd5c6e8c60",
+      "raw_file_sha256": "5cc7e23ba5ae87b14a5e0eaf0e1e5ea89fb6c572b1d36e4d20b3fee543015578"
+    },
+    "test": {
+      "rows": 30,
+      "sha256_lf_normalized": "2f656913b1d80f0ae02a488856927201842cf3595c04b6f1313897b396b18ba9",
+      "raw_file_sha256": "d0646e0723a5b6cb71a530f82da99f087a9cb89571acfe64bd7c89bcace8a4f1"
+    }
+  },
+  "test_rows_exported": false
+}
