@@ -29,8 +29,13 @@ Checked: 2026-12-01 (Asia/Shanghai). No training was run.
 - The persistent checkout at
   `/.platform/state/python-fixer` was clean at commit
   `a6517ffc9143aa705596b707cc5399167f3d549d` when first checked, then fast-
-  forwarded cleanly to `62e1668` after the staging/report commits were pushed.
+  forwarded through the staging/report commits. The final server check for this
+  preparation update found it clean at `72ba394`, matching GitHub `main`.
 - The continuation scripts pass remote `compileall`.
+- The runner and GPU preflight now share a live device identity check for the
+  current CUDA name, ordinal, UUID, and total VRAM. Eight focused continuation
+  tests pass locally; this code guard does not replace the required live
+  training-GPU preflight.
 - The three checked-in SFT adapter hashes match the frozen seed manifest:
   seed 17 `a9e7892e…`, seed 29 `1a0f1ed0…`, seed 43 `a2f43667…`.
 - The split audit report was copied to persistent storage and its SHA-256 matched
