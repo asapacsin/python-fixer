@@ -52,6 +52,8 @@ GRPO used four verified training examples. Round 1 had the highest observed mean
 
 These are exploratory validation results. The SFT vs. base comparison used a longer sandbox limit than the paired GRPO comparisons. The planned sealed test evaluation remains open.
 
+**Estimated total project spend:** approximately **¥100 RMB** (project owner estimate, without invoice verification).
+
 ## How it works
 
 1. **Build repair cases.** Group related functions before splitting and verify that the buggy function fails the relevant tests and the reference fix passes. [Dataset design](specs/02-dataset-design.md)
