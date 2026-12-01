@@ -13,8 +13,10 @@ Checked: 2026-12-01 (Asia/Shanghai). No training was run.
   were not present.
 - `/.platform/state` is a writable RBD filesystem with about 187 GiB free.
   `/smoothcloud` is a separate Ceph filesystem, but it is read-only for this
-  account. Use `/.platform/state/python-fixer-sft-checkpoints` for run
-  checkpoints.
+  account. Put the live training run under node-local scratch (for example
+  `/tmp/python-fixer-sft-runs`) and set `--mirror-dir` to
+  `/.platform/state/python-fixer-sft-checkpoints`; the runner requires these
+  paths to be on different filesystems. The RBD mirror survives node replacement.
 - A disposable file was copied from the PC to `/.platform/state` and back over
   SCP. The SHA-256 hashes matched. The probe files were removed.
 - A dedicated PC download destination can be
@@ -26,8 +28,8 @@ Checked: 2026-12-01 (Asia/Shanghai). No training was run.
 
 - The persistent checkout at
   `/.platform/state/python-fixer` was clean at commit
-  `a6517ffc9143aa705596b707cc5399167f3d549d` when checked. The local `main`
-  branch now also contains the model staging script.
+  `a6517ffc9143aa705596b707cc5399167f3d549d` when first checked, then fast-
+  forwarded cleanly to `62e1668` after the staging/report commits were pushed.
 - The continuation scripts pass remote `compileall`.
 - The three checked-in SFT adapter hashes match the frozen seed manifest:
   seed 17 `a9e7892e…`, seed 29 `1a0f1ed0…`, seed 43 `a2f43667…`.
