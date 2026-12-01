@@ -14,13 +14,15 @@ checkpoints only as negative experimental evidence.
 | 17 | `qwen3-0.6b-sft-e1-seed17` | 18/32 (56.25%) | 3/32 (9.38%) | −15 problems | 17 `INVALID_OUTPUT`, 15 `OK` |
 | 29 | `qwen3-0.6b-sft-e1-seed29` | 17/32 (53.13%) | 2/32 (6.25%) | −15 problems | 15 `INVALID_OUTPUT`, 17 `OK` |
 | 43 | `qwen3-0.6b-sft-e1-seed43` | 17/32 (53.13%) | 3/32 (9.38%) | −14 problems | 16 `INVALID_OUTPUT`, 16 `OK` |
+| **Mean** | — | **52/96 (54.17%)** | **8/96 (8.33%)** | **−44/96 (−45.83 pp)** | — |
 
 These are paired comparisons within each training seed. All six scores use the
 same 32 validation problems, greedy decoding, prompt template, and gVisor
 evaluator policy (60-second wall limit, 30-second CPU limit). The aggregate
 reports record one improved and 16 regressed problems for seed 17; zero
 improved and 15 regressed for seed 29; and one improved and 15 regressed for
-seed 43.
+seed 43. Parent scores ranged from 53.13% to 56.25%; step-25 scores ranged from
+6.25% to 9.38%.
 
 ## Run details
 
@@ -53,6 +55,8 @@ seed's parent adapter, final step-25 checkpoint (including optimizer and RNG
 state), run manifest, training metrics, validation candidates and aggregate
 reports, plus the cloud launch record. The original, already tracked adapters
 under `models/` remain the recommended weights because they scored higher.
+Their local SHA-256 values match the parent adapters in the backup, and the
+adapter files are present on GitHub `main`.
 
 Per-seed aggregate reports:
 
