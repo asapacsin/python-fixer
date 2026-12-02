@@ -6,7 +6,7 @@
   "model_sha256": "f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070",
   "train_jsonl": "/.platform/state/python-fixer/data/processed/v9/train.jsonl",
   "train_jsonl_sha256": "3cc3007c724d89692b24573af28f3882aba9407edabc4d07734ad8dfbcc67928",
-  "parent_report": "reports/evaluations/sft-continuation/corrected-composition-replay/seed17.json",
+  "parent_report": "/.platform/state/python-fixer/reports/evaluations/sft-continuation/corrected-composition-replay/seed17.json",
   "parent_solved": 19,
   "prompt_export": "/.platform/state/python-fixer/data/processed/v9/validation-prompts.jsonl",
   "run_dir": "/tmp/python-fixer-grpo-seed17-continuation-v1",
