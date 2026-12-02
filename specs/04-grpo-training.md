@@ -1,5 +1,20 @@
 # 04 — GRPO / RLVR implementation contract
 
+## Current run: seed 17 SFT → GRPO
+
+Start from the merged seed 17 SFT continuation at step 25, which solved **19/32**
+validation problems (59.38%). Use training seed **17**, freeze the merged weights,
+and train a fresh LoRA adapter. The [run config](../configs/grpo-seed17-continuation.json)
+pins the model checksum. Use the training split for rewards.
+
+Save a resumable checkpoint every **30 optimizer steps** and score it on the
+same 32 validation problems with the parent's decoding and scoring settings.
+At step 30, **20/32 or higher** becomes the new best and earns another block.
+At **19/32 or lower**, stop and select the SFT parent. At each later check,
+continue only if the checkpoint solves at least one more problem than the best
+so far. On a tie or decline, keep the earlier best. One additional solve is the
+checkpoint selection threshold, not a claim of statistical significance.
+
 Use TRL **0.23.1** `GRPOTrainer`, `GRPOConfig`, PEFT and a callable reward adapter.
 This is GRPO with explicit Dr. GRPO loss normalization, not an implementation of
 the algorithm from scratch. The inspected version defaults to DAPO; every loss
@@ -44,10 +59,13 @@ its separate eval-batch divisibility requirements.
 Temperature .7, top_p .8, top_k 20; max prompt 1536 and completion 512 tokens,
 one response per sampler replica, EOS from the pinned tokenizer. Filter source
 prompts exceeding 1536 before dataset freeze; never left-truncate away behavior.
-Primary LR=5e-6, 10 warmup steps then constant LR, max_steps=500, one update reuse
+Primary LR=5e-6, 10 warmup steps then constant LR, one update reuse
 (`num_iterations=1`), gradient checkpointing, BF16, no vLLM. These are unverified
 starting values, not optimized claims. Log requested and observed counts to
 catch an incorrect effective batch calculation.
+
+The original `grpo.json` experiment uses 500 updates. The current seed 17
+continuation uses the validation stopping rule above.
 
 ## Objective and relative advantages
 
