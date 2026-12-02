@@ -1,10 +1,12 @@
 # SFT continuation with validation stopping
 
-Date: 2026-12-01 (Asia/Shanghai).
-Status: three-seed continuation completed 2026-12-01 on H200. Each seed stopped
-after the first 25-step validation check because its score regressed. No
-continuation checkpoint improved the parent; see
-`reports/evaluations/sft-continuation/training-run-20261201.md`.
+Date: 2026-12-01 (Asia/Shanghai); outcome corrected 2026-12-02.
+Status: three-seed continuation completed. The first evaluation incorrectly
+omitted the parent adapter from the continuation model composition. Corrected
+scores and selected weights are recorded in
+`reports/evaluations/sft-continuation/training-run-20261201.md`: seed 17 improved
+18/32→19/32, seed 29 tied 17/32, and seed 43 improved 17/32→19/32. The step-25
+merged models for seeds 17 and 43 are selected; seed 29 remains at its parent.
 
 ## Goal and experiment identity
 
@@ -188,16 +190,17 @@ independent read-only review of the implementation and acceptance evidence befor
 declaring it verified. This specification authorizes preparation; launch follows
 the user's execution instruction, measured cost estimate and GPU preflight.
 
-## Execution outcome (2026-12-01)
+## Execution outcome (corrected 2026-12-02)
 
-The evaluator route and persistent checkpoint mirror were established, and all
-three parent adapters were rescored under the frozen policy. Seeds 17, 29 and
-43 each completed 25 optimizer steps and one scheduled validation check. Their
-scores regressed from 18/32 to 3/32, 17/32 to 2/32, and 17/32 to 3/32,
-respectively, so the configured one-check patience stopped all three runs.
-The original parent adapters remain the selected weights. Checkpoints and
-training records were copied to the ignored local backup directory described
-in the run report. A separate recovery smoke loaded seed 17's step-25 checkpoint
-from the PC backup into a fresh H200 process, restored optimizer state and
-completed an unscored step 26. It did not change the selected checkpoint or use
-validation. No test split was used for training or checkpoint selection.
+Each seed completed 25 optimizer steps on H200. The first evaluator loaded the
+fresh continuation adapter on the raw base and omitted the parent adapter that
+TRL had merged into the training base. Those initial scores (3/32, 2/32, 3/32)
+are invalid and superseded. The corrected replay evaluated the composed lineage
+under the frozen validation policy: seed 17 scored 19/32 vs parent 18/32; seed
+29 scored 17/32 vs parent 17/32; seed 43 scored 19/32 vs parent 17/32. Select
+merged step-25 weights for seeds 17 and 43; retain seed 29's original adapter.
+The full training checkpoints and optimizer state remain in the local ignored
+backup. Merged model exports are copied there as well. A separate recovery smoke
+loaded seed 17's full step-25 checkpoint from the PC backup into a fresh H200
+process, restored optimizer state and completed an unscored step 26. The test
+split was not used for training or checkpoint selection.

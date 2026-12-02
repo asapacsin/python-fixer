@@ -65,6 +65,22 @@ class SFTAdapterTests(unittest.TestCase):
             prompt_len = len(self.tok(self.examples[0]["prompt"], add_special_tokens=False)["input_ids"])
             self.assertTrue(bool((batch["labels"][0][:prompt_len] == -100).all()))
 
+    def test_existing_adapter_is_preserved_when_trainer_is_built(self):
+        from peft import get_peft_model
+        with tempfile.TemporaryDirectory() as d:
+            parent = get_peft_model(tiny_model(self.tok), self.sft.lora_config(cpu_config(SFT)))
+            for name, parameter in parent.named_parameters():
+                if "lora_B" in name:
+                    parameter.data.fill_(0.125)
+            before = self.sft.parameter_hashes(parent, lambda name: "lora_" in name)
+
+            trainer = self.sft.make_trainer(
+                parent, self.tok, self.examples[:4], cpu_config(SFT), d, max_steps=1
+            )
+
+            after = self.sft.parameter_hashes(trainer.model, lambda name: "lora_" in name)
+            self.assertEqual(after, before)
+
     def test_training_changes_only_lora_and_resumes(self):
         import torch
         with tempfile.TemporaryDirectory() as d:

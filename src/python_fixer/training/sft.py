@@ -65,16 +65,24 @@ def make_trainer(model, tokenizer, train_examples: list[dict], cfg: dict, output
                  eval_examples: list[dict] | None = None, **overrides):
     from datasets import Dataset
     from trl import SFTTrainer
+    from peft import PeftModel
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     strip = lambda xs: Dataset.from_list([{"prompt": x["prompt"], "completion": x["completion"]} for x in xs])
-    is_peft_model = bool(getattr(model, "_hf_peft_config_loaded", False))
+    is_peft_model = isinstance(model, PeftModel)
     if is_peft_model and not any(parameter.requires_grad for parameter in model.parameters()):
         raise ValueError("existing PEFT adapter has no trainable parameters")
+    initial_adapter_hashes = (
+        parameter_hashes(model, lambda name: "lora_" in name) if is_peft_model else None
+    )
     trainer = SFTTrainer(model=model, processing_class=tokenizer,
                          peft_config=None if is_peft_model else lora_config(cfg),
                          args=sft_config(cfg, output_dir, **overrides), train_dataset=strip(train_examples),
                          eval_dataset=strip(eval_examples) if eval_examples else None)
+    if initial_adapter_hashes is not None:
+        final_adapter_hashes = parameter_hashes(trainer.model, lambda name: "lora_" in name)
+        if final_adapter_hashes != initial_adapter_hashes:
+            raise ValueError("SFTTrainer changed the loaded parent adapter during setup")
     assert_only_lora_trainable(trainer.model)
     return trainer
 

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "evidence_kind": "EXPLORATORY_SFT_CONTINUATION_GREEDY_VALIDATION_AGGREGATE",
+  "evaluation_run_id": "1355c79f-c49f-4d35-a0ee-fbcfd526bf83",
+  "request_id": "9e4a7712-c8ee-4a0f-a5e1-44886591f498",
+  "split": "validation",
+  "seed": 43,
+  "step": 25,
+  "evaluator_worker_id": "cpu-evaluator-qemu-1",
+  "evaluator_worker_role": "cpu-evaluator",
+  "problems": 32,
+  "solved": 19,
+  "pass_at_1": 0.59375,
+  "dataset_sha256": "2b8b2a47ac3686d826ab8b764415cc163efe9b584e02853f4269fadd5c6e8c60",
+  "prompt_export_sha256": "37d3ec290fdb4a368a9c1a5145da9096d87ea5b701217da7005fd1f8698bd511",
+  "prompt_template_sha256": "1024946cb33f9cfa8675ad1ce45c4333867f6cf459dfd91d48f74f2bf00d5a66",
+  "ordered_problem_ids_sha256": "5ee27000ad481892238942786b4f21bc7c537c45e75e3cdece4e16d0c9885022",
+  "candidate_file_sha256": "69f744f17a203a082390d04c76c1eb57dcc802f6226382f0d498373f1e995ee3",
+  "detail_report_sha256": "f58ad6b442c89bb9b3a7cdd3890044b9c93b8ea9179046986d374791968d47e6",
+  "adapter_sha256": "3509089785466ae3a5577ff17242ad4896be19e2304724689b7bc624bc7af0f0",
+  "training_run_id": "sft-continuation-20261201-seed43",
+  "model_revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+  "policy_sha256": "ef57d86418574c34a58413d6986cc9d0b5e81aa08d4d0fe6a1f4ffddcec4c435",
+  "image_digest": "python@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535",
+  "wall_timeout_seconds": 60,
+  "cpu_timeout_seconds": 30,
+  "failure_counts_by_status": {
+    "OK": 32
+  },
+  "improved_problems": 2,
+  "regressed_problems": 0
+}

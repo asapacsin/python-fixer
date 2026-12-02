@@ -26,6 +26,8 @@ directory on a different filesystem from the persistent checkpoint mirror.
 Relative input paths resolve from the launch config's directory. The supplied
 rate is intentionally unset. The completed 2026-12-01 H200 run and its
 three-seed validation results are recorded in
-`reports/evaluations/sft-continuation/training-run-20261201.md`. All three
-continuations stopped after the first 25-step check because they regressed from
-their parent adapters.
+`reports/evaluations/sft-continuation/training-run-20261201.md`. The initial
+continuation evaluation omitted each parent adapter from the model composition
+and was invalid. Corrected scores show improvement for seeds 17 and 43 and a
+tie for seed 29. The two improved full merged models are selected; seed 29 keeps
+its parent adapter.
