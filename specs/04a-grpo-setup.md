@@ -1,9 +1,23 @@
 # Seed 17 GRPO setup
 
-The default command is in the [launch guide](../docs/grpo-command.md). The selected parent is the merged seed 17 SFT model at step 25. Its reference score is 19/32 with greedy decoding.
+Operator checklist for the run specified in [spec 04](04-grpo-training.md#runner-contract-scriptstrain_grpopy).
+The command is in the [launch guide](../docs/grpo-command.md). The scoring path is decided in
+[ADR-005](../docs/adr/005-grpo-direct-docker-scoring.md).
 
-`scripts/train_grpo.py` is a single process. Rewards and validation scoring use the repository's Docker sandbox interface directly. The Docker CLI reaches the separate CPU guest through a named SSH Docker context, and candidates run only inside `runsc` there. There is no reward service, port forward, mTLS endpoint or guest helper program (decision 2026-12-02, superseding the remote reward worker for this run).
+1. **GPU node:** this checkout, `requirements-train.lock`, a BF16 CUDA GPU, and the merged seed 17 SFT model at
+   the `model_dir` in `configs/grpo-seed17-continuation.json` (`model.safetensors` `f55081e7…`). Put `run_dir` and the
+   checkpoint mirror on different filesystems.
+2. **CPU guest:** a disposable VM with Docker and gVisor `runsc` (cgroups enforced), and the pinned image
+   `python@sha256:07d48240…` pulled. It must hold no credentials, model files or held-out data, and accept SSH only from
+   the GPU node.
+3. **Docker context on the GPU node:** `docker context create python-fixer-cpu --docker host=ssh://USER@GUEST`, using a
+   guest-only key with no agent forwarding. Check it with `docker --context python-fixer-cpu info`; `runsc` must be listed.
+4. **Train registry:** must be verified under the sandbox code that will run. The `--check` controls fail
+   otherwise. To re-verify, run `scripts/reverify_train_subset.py` over all train IDs with
+   `configs/sandbox.json`, then pin the new `train_jsonl` hash in the config.
+5. `python scripts/train_grpo.py --check`, then `python scripts/train_grpo.py`. After an interruption, use
+   `python scripts/train_grpo.py --resume`.
 
-Train candidates are scored only against the train registry, re-verified under the current sandbox policy (`verification/evidence/m1-v9-train-reverified/`). Validation runs in the training process after each 30-update checkpoint. Greedy decoding of the live LoRA policy follows the parent's protocol (one prompt at a time, 512 new tokens, `enable_thinking=False`). The 32 frozen validation suites are scored with 60 s wall and 30 s CPU limits. The trainer-side controller reads validation fixtures for checkpoint comparison. Only prompt fields reach the generator. This mode does not claim evaluator-side secrecy of the exploratory validation fixtures. Sealed test data are outside this run.
-
-The stop rule, health stops and resume behaviour are implemented in `src/python_fixer/training/grpo_run.py` and tested on CPU with the real TRL Trainer (`tests/test_grpo_run.py`). The whole script has run end to end on CPU (`configs/grpo-cpu-smoke.json`). A run on a live GPU node with the remote CPU guest context is still unverified.
+The trainer-side controller reads validation fixtures for checkpoint comparison. Only prompt fields reach the
+generator. This run does not claim evaluator-side secrecy of the exploratory validation fixtures.
+Sealed test data stay outside this run.

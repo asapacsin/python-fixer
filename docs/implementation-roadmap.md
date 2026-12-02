@@ -103,6 +103,9 @@ implemented; the milestone remains BLOCKED until the remaining gates pass.
   - [ ] Test actual TRL batch shape and completion count; log zero-variance groups.
   - [ ] Test Dr. GRPO objective settings, masks and optional reference-policy semantics.
   - [ ] Extend GPU preflight to real sampled groups, optimizer steps and resume.
+- Status (2026-12-02): the runner contract in spec 04 is implemented (`scripts/train_grpo.py`,
+  `training/grpo_run.py`, ADR-005). CPU tests and an end-to-end CPU smoke with real model and runsc pass.
+  The GPU integration gate is NOT_VERIFIED.
 - Deliverables: GRPO CLI/config adapter, trusted reward traces and short smoke artifacts.
 - Automated tests: all equal rewards => zero advantages; malformed report => abort;
   failed-regression score0; forged PASS denied; request timeouts bounded; mixed

@@ -90,6 +90,12 @@ uses a separate worker/test store and certificate. Gateway verifies request size
 schema and digest before enqueueing; audit only IDs/hashes/status, never secret
 certificate material or private expected values. No anonymous public endpoint.
 
+**GRPO exception ([ADR-005](../docs/adr/005-grpo-direct-docker-scoring.md)):** the GRPO runner does not
+use the mTLS gateway. It runs the Gateway in-process and reaches the disposable CPU guest's Docker daemon
+through an `ssh://` Docker context. The trainer therefore holds container authority on that guest only. Candidates
+still run only in fresh `runsc` containers there, never on the GPU node. The independent held-out evaluator
+keeps its separate worker, test store and credentials.
+
 Checkpoints distinguish RUNNING, CHECKPOINTED, INTERRUPTED, FAILED, COMPLETED and
 EVALUATED. Only artifact verification plus expected steps and independent evaluation
 can promote a completed run to research evidence. No checkpoint contains held-out
