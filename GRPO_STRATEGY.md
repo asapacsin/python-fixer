@@ -71,3 +71,13 @@ The two-step optimizer smoke passed on the inference card. It used all 32 budget
 The CPU guest now boots from `work/sft-cpu-vm/guest-persistent.qcow2`, a persistent qcow2 overlay backed by the original guest disk. The extended pilot reward service auto-started after reboot and passed an mTLS scoring request. The original 5s/2 CPU service remains separate.
 
 Full train-row re-verification under 60s/30 CPU is running in the isolated guest. It includes 391 rows and three repeated reference/buggy verifications per row. The current estimate is 2–4 CPU hours. Do not start full GRPO until the new manifest is readback-verified and the full 391-row worker passes its mTLS probe.
+
+## Current readiness status at 2026-11-26
+
+- The 60s/30 CPU GRPO pilot worker is on persistent overlay `work/sft-cpu-vm/guest-persistent.qcow2`. It auto-started after a guest reboot, and the mTLS reference score returned `OK` with reward 1.0.
+- The two-update pilot completed on the inference GPU using 32 candidates. It produced finite gradients and changed 392 adapter tensors. The step-2 checkpoint integrity check passed, and reloaded adapter hashes matched.
+- Pilot output and checkpoint are on persistent platform storage at `/.platform/state/python-fixer/grpo-runs/seed17-two-step-pilot-20261126T2300`.
+- Full 391-row train re-verification under the 60s/30 CPU policy is running in the CPU guest as PID 1570. Output target: `/var/lib/python-fixer-worker/grpo-full-extended`. Estimated duration: 2–4 hours. Confirm completion, manifest readback, and a full worker mTLS score before calling the full training setup ready.
+- Full GRPO has not started. Actual provider billing has not been checked.
+
+The latest smoke report is `reports/evaluations/seed17-grpo-two-step-smoke.json`. The candidate diversity and 60/30 reward pilot report is `reports/evaluations/seed17-grpo-reward-pilot.json`.

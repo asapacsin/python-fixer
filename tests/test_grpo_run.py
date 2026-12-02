@@ -71,7 +71,7 @@ class GRPORunTests(unittest.TestCase):
             self.assertEqual(trainer.state.global_step, 6)
             self.assertEqual(m.data["status"], "VALIDATION_PLATEAU")
             self.assertEqual((m.data["best_step"], m.data["best_validation_solved"]), (4, 12))
-            self.assertTrue(m.data["selected_checkpoint"].endswith("mirror/checkpoint-4"))
+            self.assertEqual(Path(m.data["selected_checkpoint"]).parts[-2:], ("mirror", "checkpoint-4"))
             for step in (2, 4, 6):
                 self.assertTrue(self.runs.verify_checkpoint(d / "trainer" / f"checkpoint-{step}"))
                 self.assertTrue(self.runs.verify_checkpoint(d / "mirror" / f"checkpoint-{step}"))
