@@ -1,0 +1,114 @@
+{
+  "schema_version": 2,
+  "status": "VALIDATION_PLATEAU",
+  "run_id": "grpo-cpu-smoke",
+  "seed": 17,
+  "arm": "E3_GRPO_FRESH_LORA_ON_MERGED_SFT",
+  "config_sha256": "bbc691a67593ae9e576d9d5eb1d32fdbf88dc8e5c87ec9537d59c468f3038b4c",
+  "parent": {
+    "report": null,
+    "solved": 2,
+    "seed": 17,
+    "step": 0,
+    "evaluation_run_id": null
+  },
+  "parent_model_safetensors_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "train_jsonl_sha256": "e8198e640dc917e7880973cee7e25c7245b0e184fe62749072a55ac44ab2bbe2",
+  "train_rows": 391,
+  "prompt_export_sha256": "37d3ec290fdb4a368a9c1a5145da9096d87ea5b701217da7005fd1f8698bd511",
+  "sandbox_endpoint": "unix:///var/run/docker.sock",
+  "train_policy_sha256": "03b53df848f96e49fa73fe354c0b788b907aae716f2f8252200bd76aec559138",
+  "stopping": {
+    "evaluation_interval_steps": 2,
+    "patience": 1,
+    "validation_problems": 32,
+    "max_new_tokens": 96,
+    "health_window_groups": 100,
+    "max_truncation": 0.2,
+    "max_zero_std": 0.9
+  },
+  "trainer_args": {
+    "num_generations": 4,
+    "per_device_train_batch_size": 1,
+    "gradient_accumulation_steps": 4,
+    "generation_batch_size": 4,
+    "max_prompt_length": 1536,
+    "max_completion_length": 96,
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "learning_rate": 5e-06,
+    "lr_scheduler_type": "constant_with_warmup",
+    "warmup_steps": 0,
+    "max_steps": 4,
+    "num_iterations": 1,
+    "epsilon": 0.2,
+    "epsilon_high": 0.2,
+    "importance_sampling_level": "token",
+    "loss_type": "dr_grpo",
+    "scale_rewards": "group",
+    "beta": 0.0,
+    "mask_truncated_completions": true,
+    "bf16": false,
+    "gradient_checkpointing": false,
+    "use_vllm": false,
+    "remove_unused_columns": false,
+    "logging_steps": 1,
+    "save_steps": 2,
+    "save_total_limit": null,
+    "report_to": "none"
+  },
+  "lora": {
+    "r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "bias": "none",
+    "task_type": "CAUSAL_LM",
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ]
+  },
+  "best_step": 0,
+  "best_validation_solved": 2,
+  "selected_checkpoint": "/tmp/claude-0/models/qwen3-0.6b",
+  "evaluations": [
+    {
+      "step": 2,
+      "solved": 2,
+      "total": 32,
+      "pass_at_1": 0.0625,
+      "improved": false,
+      "best_solved": 2,
+      "best_step": 0,
+      "checks_without_improvement": 1,
+      "should_stop": true,
+      "best_before_check": 2,
+      "evaluation_run_id": "6e77b4b0-c4eb-43a9-b9ee-1bcb2bca540c",
+      "report": "/tmp/claude-0/grpo-smoke/run/evaluations/step-2.json",
+      "timestamp": "2026-12-02T11:42:33.278564+00:00"
+    }
+  ],
+  "created_at": "2026-12-02T11:38:03.753830+00:00",
+  "train_prompts_kept": 391,
+  "train_prompts_filtered": [],
+  "trainable": {
+    "trainable_tensors": 392,
+    "trainable_params": 10092544
+  },
+  "checkpoints": [
+    {
+      "step": 2,
+      "local": "/tmp/claude-0/grpo-smoke/run/trainer/checkpoint-2"
+    }
+  ],
+  "checks_without_improvement": 1,
+  "latest_step": 2,
+  "stop_reason": "1 validation check(s) without +1 solved over best 2/32",
+  "finished_at": "2026-12-02T11:42:33.280555+00:00"
+}

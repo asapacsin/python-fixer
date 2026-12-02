@@ -1,8 +1,8 @@
 """GRPO adapter (spec 04): TRL GRPOTrainer + trusted behavior-v1 reward callback.
 
 The reward callback never executes code. It extracts the candidate text strictly and
-asks a trusted scorer (normally `sandbox.client.RewardClient.score`, train-only
-bindings over mTLS). Infrastructure faults propagate and stop training: they are
+asks a trusted scorer (`scripts/grpo_local_scoring.LocalTrainScorer`: train-only
+registry, gVisor sandbox reached through the Docker CLI). Infrastructure faults propagate and stop training: they are
 never converted into rewards.
 """
 from __future__ import annotations
@@ -38,13 +38,28 @@ class BehaviorReward:
 
     __name__ = "behavior_reward"
 
-    def __init__(self, scorer: Scorer, num_generations: int, budget=None):
+    def __init__(self, scorer: Scorer, num_generations: int, budget=None, workers: int = 1):
         if num_generations < 2:
             raise ValueError("GRPO needs at least two generations per prompt")
         self.scorer = scorer
         self.budget = budget  # runs.CandidateBudget: counts every generated candidate
         self.G = num_generations
         self.ledger: list[dict] = []
+        if workers < 1:
+            raise ValueError("workers must be positive")
+        self.workers = workers
+
+    def _score(self, item):
+        pid, completion = item
+        if not isinstance(completion, str):
+            raise ValueError("expected string completions (non-conversational prompts)")
+        extracted = extract_module(completion)
+        if extracted.status != "VALID":
+            return INVALID_OUTPUT_REWARD
+        reward = self.scorer(pid, extracted.module.decode("utf-8"))[0]
+        if not isinstance(reward, float) or not math.isfinite(reward):
+            raise ValueError("scorer returned a non-finite reward")
+        return reward
 
     def __call__(self, prompts, completions, problem_id, **kwargs) -> list[float]:
         if not (len(prompts) == len(completions) == len(problem_id)):
@@ -53,18 +68,13 @@ class BehaviorReward:
             raise ValueError("completion count is not a multiple of num_generations")
         if self.budget is not None:
             self.budget.consume(len(completions))  # raises BudgetExceeded before any scoring
-        rewards = []
-        for pid, completion in zip(problem_id, completions):
-            if not isinstance(completion, str):
-                raise ValueError("expected string completions (non-conversational prompts)")
-            extracted = extract_module(completion)
-            if extracted.status != "VALID":
-                rewards.append(INVALID_OUTPUT_REWARD)
-                continue
-            reward = self.scorer(pid, extracted.module.decode("utf-8"))[0]
-            if not isinstance(reward, float) or not math.isfinite(reward):
-                raise ValueError("scorer returned a non-finite reward")
-            rewards.append(reward)
+        items = list(zip(problem_id, completions))
+        if self.workers == 1:
+            rewards = [self._score(item) for item in items]
+        else:  # order-preserving; the first exception propagates and stops training
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(self.workers) as pool:
+                rewards = list(pool.map(self._score, items))
         self._record(problem_id, rewards)
         return rewards
 
@@ -105,14 +115,14 @@ def grpo_config(cfg: dict, output_dir: str, **overrides):
 
 
 def make_trainer(model, tokenizer, prompts: list[dict], cfg: dict, output_dir: str, scorer: Scorer,
-                 peft_config=None, budget=None, **overrides):
+                 peft_config=None, budget=None, reward_workers: int = 1, **overrides):
     """E3: pass a LoraConfig. E2: pass a PeftModel already holding the E1 adapter and peft_config=None."""
     from datasets import Dataset
     from trl import GRPOTrainer
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     args = grpo_config(cfg, output_dir, **overrides)
-    reward = BehaviorReward(scorer, args.num_generations, budget)
+    reward = BehaviorReward(scorer, args.num_generations, budget, workers=reward_workers)
     is_peft = hasattr(model, "peft_config")
     if is_peft and peft_config is not None:
         raise ValueError("model already has an adapter; do not double-wrap")

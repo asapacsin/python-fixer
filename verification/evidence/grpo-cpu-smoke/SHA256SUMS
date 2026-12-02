@@ -1,0 +1,13 @@
+3349b465747fad3ba1ed4f60de2c64ba9852a88e530df01fa276140a432c86d8  ./README.md
+a2c7126603be767a0d66454b3c0b5534b84893f5384a2b7791876bbefc3bf706  ./plateau-run/reward-ledger.jsonl
+9cb5ddc6435ee4a6d112326fb86182fc8153618a19101080fb5aded140c3b951  ./plateau-run/run-manifest.json
+0098d7186a22a56ff2a74020c4a792351a11bb8c613dc3ace4988afba32cc45f  ./plateau-run/stdout.txt
+f2cdacf71c05bce16e9789bf39cfca201161de7ea49fad76bd5caaf61082c28c  ./plateau-run/step-2.json
+32e681c00f6d15486d743a4cb90d0ee52c3790a7c871af8d66f39da1554268c4  ./plateau-run/training-metrics.jsonl
+69f85cb2c2d0e46bcbca1c89faaabfb2ac06e16d088a9df8353dc349dde0e308  ./resume-run/config.json
+fe36c2bb166c73d2eb50442184453a186f7cdf55bcfdabc50dd4ad9ca9d198be  ./resume-run/reward-ledger.jsonl
+64c5e1e8c88b4193e7c7e41fc23cf339168b16a3f186e1eac2ab5a41387d427c  ./resume-run/run-manifest.json
+409c02650e4e7386db00e24c2e2d115b18e393d71d1174873b0929e7b0e5bbf6  ./resume-run/stdout-after-resume.txt
+82b9d18f171995b9a295187c2006981c29535e53842bade473c00c07483cb90a  ./resume-run/step-2.json
+8dcbe377ef24663023572308b4a3a73dd790212b59aca32d757b3d0ac966176d  ./resume-run/step-4.json
+eb8c93ed673528d191406baa890b98984c5199fb08795cef42b90f8aa81c4b15  ./resume-run/training-metrics.jsonl

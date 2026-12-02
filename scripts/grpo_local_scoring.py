@@ -36,10 +36,10 @@ _SFT_PROTOCOL = json.loads(
 class LocalTrainScorer:
     """Callable `(problem_id, source) -> (reward, trusted outcome)` for GRPO."""
 
-    def __init__(self, rows: list[dict], policy_path: Path):
+    def __init__(self, rows: list[dict], policy_path: Path, concurrency: int = 1):
         self.sandbox = DockerSandbox(Policy.load(policy_path))
         self.sandbox.available()  # Fail closed; never fall back to host execution.
-        self.gateway = Gateway(self.sandbox, rows, suite_role="train_reward", concurrency=1)
+        self.gateway = Gateway(self.sandbox, rows, suite_role="train_reward", concurrency=concurrency)
         self.run_id = "grpo-local-" + str(uuid.uuid4())
 
     def __call__(self, problem_id: str, source: str) -> tuple[float, dict]:
@@ -66,13 +66,13 @@ class LocalTrainScorer:
         return float(reward), outcome
 
 
-def make_train_scorer(rows: list[dict], policy_path: Path) -> LocalTrainScorer:
+def make_train_scorer(rows: list[dict], policy_path: Path, concurrency: int = 1) -> LocalTrainScorer:
     """Build a scorer over verified training rows only."""
     for row in rows:
         validate_problem(row)
     if not rows or any(row["split"] != "train" for row in rows):
         raise ValueError("GRPO reward data must contain train rows only")
-    return LocalTrainScorer(rows, policy_path)
+    return LocalTrainScorer(rows, policy_path, concurrency)
 
 
 def _validation_ids(path: Path, rows: list[dict]) -> list[str]:

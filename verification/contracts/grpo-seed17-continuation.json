@@ -4,28 +4,34 @@
   "milestone": "M4 exploratory GRPO continuation",
   "goal": "Train a fresh seed-17 LoRA adapter on the selected merged seed-17 SFT model and stop at the registered validation plateau.",
   "acceptance": [
-    "Require the pinned parent, train rows, prompt export, validation protocol and writable checkpoint mirror.",
+    "Require the pinned parent, re-verified train registry, frozen validation file, prompt export and an off-filesystem checkpoint mirror.",
     "Initialize a new LoRA adapter over the frozen merged SFT model; keep non-LoRA weights frozen.",
-    "Score train candidates only through the train registry and runsc in the dedicated CPU guest.",
-    "Generate 32 greedy candidates every 30 steps and score their frozen validation suites in the CPU guest.",
-    "Treat at least one additional solved validation problem as improvement; stop after one check without improvement over the best score.",
-    "Record parent identity, parent model SHA-256, config SHA-256, step, aggregate metric, and evaluator report for each check.",
-    "Save resumable Trainer checkpoints every 30 updates and verify mirrored copies by SHA-256 manifest."
+    "Score train candidates in-process through the train registry and runsc reached via a named SSH Docker context; no reward service or port forward.",
+    "Every 30 updates: seal and mirror a resumable checkpoint, greedily decode 32 validation prompts with the live policy in-process, and score them in the sandbox.",
+    "Treat at least one additional solved validation problem as improvement; stop at the first check without improvement over the best score.",
+    "Apply spec 04 health stops (non-finite loss/grad norm; truncation >20% or zero-std >90% over 100 groups).",
+    "Resume from the newest sealed checkpoint and complete an interrupted validation check before further updates."
   ],
   "approved_paths": [
-    "scripts/train_grpo.py",
+    "configs/grpo-cpu-smoke.json",
     "configs/grpo-seed17-continuation.json",
     "docs/grpo-command.md",
-    "verification/contracts/grpo-seed17-continuation.json",
-    "specs/04-grpo-training.md",
     "scripts/grpo_local_scoring.py",
+    "scripts/train_grpo.py",
+    "specs/04-grpo-training.md",
+    "specs/04a-grpo-setup.md",
+    "src/python_fixer/training/grpo.py",
+    "src/python_fixer/training/grpo_run.py",
     "tests/test_grpo_direct.py",
-    "specs/04a-grpo-setup.md"
+    "tests/test_grpo_run.py",
+    "verification/contracts/grpo-seed17-continuation.json",
+    "verification/evidence/grpo-cpu-smoke/",
+    "verification/evidence/m1-v9-train-reverified/"
   ],
   "dependencies": [
     "Selected merged seed-17 SFT checkpoint with model.safetensors SHA-256 f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070",
     "Frozen v9 train and validation partitions and the prompt export",
-    "Named Docker context for the isolated CPU guest, runsc runtime and pinned image",
+    "Named SSH Docker context for the isolated CPU guest, runsc runtime and pinned image",
     "CUDA training node and separately mounted persistent checkpoint mirror"
   ],
   "bounds": {
@@ -45,5 +51,5 @@
     "Do not interpret the aggregate evaluator report alone as attesting the merged SFT parent SHA; use the local run manifest and evaluation records.",
     "If the defensive Trainer horizon is reached while still improving, record SAFETY_HORIZON_REACHED and do not call it a validation plateau."
   ],
-  "evidence_level": "Implementation only; training and runtime readiness not verified"
+  "evidence_level": "CPU: unit tests on real TRL Trainer and an end-to-end CPU smoke with real model and runsc; GPU/remote-guest run not verified"
 }

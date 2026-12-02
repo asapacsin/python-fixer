@@ -1,20 +1,39 @@
 {
-  "status": "SETUP_NOT_READY; PREFLIGHT_NOT_LAUNCHED",
-  "run_id": "python-fixer-grpo-seed17-selected-sft-v1",
+  "status": "READY_FOR_GPU_PREFLIGHT; NOT_LAUNCHED",
+  "run_id": "python-fixer-grpo-seed17-selected-sft-v2",
   "seed": 17,
   "model_dir": "/.platform/state/python-fixer-sft-checkpoints/seed-17/selected-merged-step25",
   "model_sha256": "f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070",
-  "train_jsonl": "/.platform/state/python-fixer/data/processed/v9/train.jsonl",
-  "train_jsonl_sha256": "3cc3007c724d89692b24573af28f3882aba9407edabc4d07734ad8dfbcc67928",
-  "parent_report": "/.platform/state/python-fixer/reports/evaluations/sft-continuation/corrected-composition-replay/seed17.json",
-  "parent_solved": 19,
-  "prompt_export": "/.platform/state/python-fixer/data/processed/v9/validation-prompts.jsonl",
-  "run_dir": "/tmp/python-fixer-grpo-seed17-continuation-v1",
+  "train_jsonl": "verification/evidence/m1-v9-train-reverified/train.jsonl",
+  "train_jsonl_sha256": "e8198e640dc917e7880973cee7e25c7245b0e184fe62749072a55ac44ab2bbe2",
+  "validation_jsonl": "verification/evidence/m1-v9/m1-fixtures-v9/validation.jsonl",
+  "prompt_export": "configs/grpo-validation-prompts.jsonl",
+  "parent": {
+    "report": "/.platform/state/python-fixer/reports/evaluations/sft-continuation/corrected-composition-replay/seed17.json",
+    "solved": 19,
+    "seed": 17,
+    "step": 25,
+    "evaluation_run_id": "83d31d1a-8783-4fed-90bd-e16d56050db0"
+  },
+  "run_dir": "/tmp/python-fixer-grpo-seed17-continuation-v2",
   "checkpoint_mirror": "/.platform/state/python-fixer-grpo/checkpoints",
-  "evaluation_interval_steps": 30,
-  "validation_problems": 32,
-  "minimum_improvement_solved": 1,
-  "patience": 1,
+  "device": "cuda",
+  "sandbox": {
+    "docker_context": "python-fixer-cpu",
+    "allow_local": false,
+    "train_policy": "configs/sandbox.json",
+    "validation_policy": "configs/sandbox-validation-extended.json",
+    "reward_workers": 4
+  },
+  "stopping": {
+    "evaluation_interval_steps": 30,
+    "patience": 1,
+    "validation_problems": 32,
+    "max_new_tokens": 512,
+    "health_window_groups": 100,
+    "max_truncation": 0.2,
+    "max_zero_std": 0.9
+  },
   "lora": {
     "r": 16,
     "lora_alpha": 32,
@@ -61,14 +80,5 @@
     "save_steps": 30,
     "save_total_limit": null,
     "report_to": "none"
-  },
-  "scoring": "cpu_guest",
-  "guest_command": [
-    "multipass",
-    "exec",
-    "python-fixer-cpu",
-    "--",
-    "/var/lib/python-fixer-worker/venv/bin/python",
-    "/opt/python-fixer/scripts/grpo_guest.py"
-  ]
+  }
 }

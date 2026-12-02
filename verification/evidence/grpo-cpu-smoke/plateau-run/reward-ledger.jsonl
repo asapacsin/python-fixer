@@ -1,0 +1,2 @@
+{"step": 1, "problem_id": "fixture-phone_words-v4-2bec0df63097", "rewards": [-0.5, -0.5, -0.5, -0.5], "zero_std": true, "all_pass": false, "all_fail": true}
+{"step": 2, "problem_id": "fixture-prime_factors-v3-916101f72611", "rewards": [0.0, 0.0, 0.0, 0.0], "zero_std": true, "all_pass": false, "all_fail": true}
