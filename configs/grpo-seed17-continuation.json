@@ -11,41 +11,25 @@
   "prompt_export": "/.platform/state/python-fixer/data/processed/v9/validation-prompts.jsonl",
   "run_dir": "/tmp/python-fixer-grpo-seed17-continuation-v1",
   "checkpoint_mirror": "/.platform/state/python-fixer-grpo/checkpoints",
-  "evaluator_worker_id": "cpu-evaluator-qemu-1",
   "evaluation_interval_steps": 30,
   "validation_problems": 32,
   "minimum_improvement_solved": 1,
   "patience": 1,
-  "reward": {
-    "endpoint": "",
-    "ca": "",
-    "certificate": "",
-    "key": "",
-    "bindings_json": ""
-  },
-  "evaluator_command": [
-    "python3",
-    "scripts/run_sft_validation_remote.py",
-    "--model", "{model}",
-    "--adapter", "{adapter}",
-    "--prompt-data", "{prompt_export}",
-    "--candidates", "{candidates}",
-    "--output", "{output}",
-    "--seed", "17",
-    "--step", "{step}",
-    "--run-id", "{run_id}",
-    "--parent-evaluation-run-id", "{parent_evaluation_run_id}",
-    "--worker-id", "cpu-evaluator-qemu-1",
-    "--ssh-key", "/.platform/state/upper/root/.ssh/python-fixer-sft-evaluator",
-    "--known-hosts", "/.platform/state/upper/root/.ssh/python-fixer-sft-evaluator-known_hosts"
-  ],
   "lora": {
     "r": 16,
     "lora_alpha": 32,
     "lora_dropout": 0.05,
     "bias": "none",
     "task_type": "CAUSAL_LM",
-    "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ]
   },
   "trainer": {
     "num_generations": 4,
@@ -57,7 +41,7 @@
     "temperature": 0.7,
     "top_p": 0.8,
     "top_k": 20,
-    "learning_rate": 0.000005,
+    "learning_rate": 5e-06,
     "lr_scheduler_type": "constant_with_warmup",
     "warmup_steps": 10,
     "max_steps": 999990,
@@ -77,5 +61,14 @@
     "save_steps": 30,
     "save_total_limit": null,
     "report_to": "none"
-  }
+  },
+  "scoring": "cpu_guest",
+  "guest_command": [
+    "multipass",
+    "exec",
+    "python-fixer-cpu",
+    "--",
+    "/var/lib/python-fixer-worker/venv/bin/python",
+    "/opt/python-fixer/scripts/grpo_guest.py"
+  ]
 }

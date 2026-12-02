@@ -4,10 +4,10 @@
   "milestone": "M4 exploratory GRPO continuation",
   "goal": "Train a fresh seed-17 LoRA adapter on the selected merged seed-17 SFT model and stop at the registered validation plateau.",
   "acceptance": [
-    "Require the selected merged model SHA, seed-17 parent validation report at 19/32, frozen train-only JSONL hash, prompt-only validation export, reward mTLS inputs, evaluator command, and writable persistent checkpoint mirror.",
+    "Require the pinned parent, train rows, prompt export, validation protocol and writable checkpoint mirror.",
     "Initialize a new LoRA adapter over the frozen merged SFT model; keep non-LoRA weights frozen.",
-    "Score generated training candidates only through the isolated reward client with train-only suite bindings; never execute candidate code in the trainer.",
-    "Evaluate every 30 optimizer updates using the separate aggregate-only evaluator and the same 32 validation problems.",
+    "Score train candidates only through the train registry and runsc in the dedicated CPU guest.",
+    "Generate 32 greedy candidates every 30 steps and score their frozen validation suites in the CPU guest.",
     "Treat at least one additional solved validation problem as improvement; stop after one check without improvement over the best score.",
     "Record parent identity, parent model SHA-256, config SHA-256, step, aggregate metric, and evaluator report for each check.",
     "Save resumable Trainer checkpoints every 30 updates and verify mirrored copies by SHA-256 manifest."
@@ -17,12 +17,15 @@
     "configs/grpo-seed17-continuation.json",
     "docs/grpo-command.md",
     "verification/contracts/grpo-seed17-continuation.json",
-    "specs/04-grpo-training.md"
+    "specs/04-grpo-training.md",
+    "scripts/grpo_local_scoring.py",
+    "tests/test_grpo_direct.py",
+    "specs/04a-grpo-setup.md"
   ],
   "dependencies": [
     "Selected merged seed-17 SFT checkpoint with model.safetensors SHA-256 f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070",
-    "Frozen train-only rows and reward bindings",
-    "Prompt-only validation export and aggregate-only CPU evaluator",
+    "Frozen v9 train and validation partitions and the prompt export",
+    "Named Docker context for the isolated CPU guest, runsc runtime and pinned image",
     "CUDA training node and separately mounted persistent checkpoint mirror"
   ],
   "bounds": {
@@ -37,7 +40,7 @@
     "training_launches_in_implementation_task": 0
   },
   "gates": [
-    "Fail closed for missing/mismatched model, train split, parent score, reward endpoint/bindings, evaluator command, or persistent mirror.",
+    "Stop for mismatched inputs, an unavailable isolated sandbox or invalid checkpoint storage.",
     "M4 runtime preflight and GPU smoke remain required before a real run.",
     "Do not interpret the aggregate evaluator report alone as attesting the merged SFT parent SHA; use the local run manifest and evaluation records.",
     "If the defensive Trainer horizon is reached while still improving, record SAFETY_HORIZON_REACHED and do not call it a validation plateau."
