@@ -11,7 +11,11 @@ compatibility tests and updated experiment identity.
 E2 loads the selected E1 adapter into the same pinned BF16 base and resumes its
 trainable LoRA parameters with a **new** RL optimizer/scheduler. It is not SFT
 optimizer continuation. E3 creates a fresh LoRA adapter with the same rank/targets
-on the base. Avoid double wrapping an already PEFT-wrapped model. `GRPOTrainer`
+on the base. The seed-17 continuation defined in
+`configs/grpo-seed17-continuation.json` uses a fresh LoRA over the selected
+merged seed-17 SFT checkpoint (19/32 validation), with the merged model frozen.
+This is E3-style initialization over the SFT policy; do not load or update the
+original SFT adapter separately. Avoid double wrapping an already PEFT-wrapped model. `GRPOTrainer`
 receives `model`, `processing_class=tokenizer`, `args=GRPOConfig(...)`, a training
 dataset and `reward_funcs=[behavior_reward]`. Dataset rows contain `prompt` plus
 opaque `problem_id`; `remove_unused_columns=False` preserves reward metadata.
@@ -99,7 +103,14 @@ because it looks worse; report early-stop budget and reason.
 
 M4 preflight: two prompts × four candidates then 2–5 real optimizer steps, verify
 reward order/count, nonzero finite gradients for a mixed group, zero advantage
-for equal groups, policy weight change and full checkpoint/reload. Save every
-25 steps with RNG, optimizer, dataset/sampler position and reward version.
-Select highest validation pass@1 at 25-step checkpoints, earliest tie. Never use
-test rewards or held-out results for training or checkpoint selection.
+for equal groups, policy weight change and full checkpoint/reload. The seed-17
+continuation saves resumable full Trainer state every 30 optimizer updates and
+evaluates the same 32 validation prompts after each such block. Its registered
+stopping rule counts one additional solved problem (1/32, 3.125 percentage
+points) over the best score as an improvement; one 30-step check without
+improvement stops training. Keep the parent 19/32 score and each aggregate
+evaluation record with the run manifest. The existing aggregate evaluator does
+not attest the merged SFT parent model SHA, so the local manifest and per-check
+records must bind that SHA. The runner uses a 999,990-update defensive horizon;
+reaching it while still improving is recorded as a safety stop, not a plateau.
+Never use test rewards or held-out results for training or checkpoint selection.
