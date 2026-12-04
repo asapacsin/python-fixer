@@ -1,28 +1,26 @@
 {
-  "status": "READY_FOR_GPU_PREFLIGHT; NOT_LAUNCHED",
-  "run_id": "python-fixer-grpo-seed17-selected-sft-v2",
+  "status": "PREPARATION_IN_PROGRESS; NOT_LAUNCHED",
+  "run_id": "python-fixer-grpo-seed17-wasi-v1",
   "seed": 17,
   "model_dir": "/.platform/state/python-fixer-sft-checkpoints/seed-17/selected-merged-step25",
   "model_sha256": "f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070",
-  "train_jsonl": "verification/evidence/m1-v9-train-reverified/train.jsonl",
-  "train_jsonl_sha256": "e8198e640dc917e7880973cee7e25c7245b0e184fe62749072a55ac44ab2bbe2",
+  "train_jsonl": ".ai-native/wasi-v2/train.jsonl",
+  "train_jsonl_sha256": "PREPARATION_REQUIRED",
   "validation_jsonl": "verification/evidence/m1-v9/m1-fixtures-v9/validation.jsonl",
   "prompt_export": "configs/grpo-validation-prompts.jsonl",
   "parent": {
-    "report": "/.platform/state/python-fixer/reports/evaluations/sft-continuation/corrected-composition-replay/seed17.json",
+    "report": ".ai-native/wasi-v2/parent.json",
     "solved": 19,
     "seed": 17,
     "step": 25,
-    "evaluation_run_id": "83d31d1a-8783-4fed-90bd-e16d56050db0"
+    "evaluation_run_id": "PREPARATION_REQUIRED"
   },
-  "run_dir": "/tmp/python-fixer-grpo-seed17-continuation-v2",
+  "run_dir": "/tmp/python-fixer-grpo-seed17-wasi-v1",
   "checkpoint_mirror": "/.platform/state/python-fixer-grpo/checkpoints",
   "device": "cuda",
   "sandbox": {
-    "docker_context": "python-fixer-cpu",
-    "allow_local": false,
-    "train_policy": "configs/sandbox.json",
-    "validation_policy": "configs/sandbox-validation-extended.json",
+    "backend": "wasi",
+    "runtime_dir": "/.platform/state/python-fixer-wasi-runtime",
     "reward_workers": 4
   },
   "stopping": {
@@ -80,5 +78,6 @@
     "save_steps": 30,
     "save_total_limit": null,
     "report_to": "none"
-  }
+  },
+  "source_train_sha256": "3cc3007c724d89692b24573af28f3882aba9407edabc4d07734ad8dfbcc67928"
 }

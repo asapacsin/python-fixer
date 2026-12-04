@@ -2,6 +2,13 @@
 
 ## Current run: seed 17 SFT → GRPO
 
+The Docker-free placement in [ADR-006](../docs/adr/006-docker-free-wasi-rewards.md)
+supersedes prior remote-worker and Docker transport for this run. Settings live
+in `scripts/train_grpo.py`; rewards and validation use local capability-limited
+WebAssembly only. No training-time IP/port connection is used. Record every
+optimizer step. Training samples stochastic groups; greedy decoding below is
+only for validation checkpoint comparison.
+
 Start from the merged seed 17 SFT continuation at step 25, which solved **19/32**
 validation problems (59.38%). Use training seed **17**, freeze the merged weights,
 and train a fresh LoRA adapter. The [run config](../configs/grpo-seed17-continuation.json)

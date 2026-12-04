@@ -49,6 +49,13 @@ class SFTParentReportDerivationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "extended report does not use"):
                     derive.derive_reports(Path(temp) / "should-not-exist")
 
+    def test_accepts_the_same_frozen_validation_with_crlf(self):
+        with tempfile.TemporaryDirectory() as temp:
+            validation = Path(temp) / 'validation.jsonl'
+            validation.write_bytes(derive.VALIDATION.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
+            with patch.object(derive, 'VALIDATION', validation):
+                self.assertEqual(len(derive.derive_reports(Path(temp) / 'parent-scores')), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

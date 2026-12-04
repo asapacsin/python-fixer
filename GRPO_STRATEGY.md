@@ -1,5 +1,9 @@
 # Seed 17 GRPO recovery strategy
 
+Current setup (2026-12-04): use the [local-only launch guide](docs/grpo-command.md)
+and [ADR-006](docs/adr/006-docker-free-wasi-rewards.md). The remote worker, tunnel and
+service details below are historical and are not used by the prepared run.
+
 Saved locally on 2026-11-26 (Asia/Shanghai).
 
 ## Verified findings

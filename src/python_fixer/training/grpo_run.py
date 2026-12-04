@@ -201,6 +201,8 @@ class ValidationStopCallback(TrainerCallback):
         return control
 
     def on_step_end(self, args, state, control, **kwargs):
+        self.m.data["latest_step"] = state.global_step
+        self.m.write()
         if state.global_step % self.interval == 0:
             control.should_save = True
         return control

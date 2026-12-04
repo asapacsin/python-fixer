@@ -40,7 +40,7 @@ class GRPORunTests(unittest.TestCase):
                                       **overrides)
 
     def _attach(self, trainer, reward, d, scores, parent=10, manifest=None, plateau=None, window=1000,
-                fail_at=None):
+                fail_at=None, interval=INTERVAL):
         seen = []
 
         def evaluate(model, step):
@@ -54,7 +54,7 @@ class GRPORunTests(unittest.TestCase):
             "selected_checkpoint": "PARENT", "evaluations": []}, d / "mirror")
         plateau = plateau or self.runs.ValidationPlateau(parent, 32, patience=1)
         self.gr.ValidationStopCallback(
-            manifest=manifest, plateau=plateau, interval=INTERVAL, evaluate=evaluate, reward=reward,
+            manifest=manifest, plateau=plateau, interval=interval, evaluate=evaluate, reward=reward,
             health=self.gr.HealthMonitor(1, window), run_dir=d, mirror=d / "mirror").attach(trainer)
         return manifest, seen
 
@@ -88,6 +88,28 @@ class GRPORunTests(unittest.TestCase):
             self.assertEqual((seen, trainer.state.global_step), ([2], 2))
             self.assertEqual((m.data["status"], m.data["best_step"], m.data["selected_checkpoint"]),
                              ("VALIDATION_PLATEAU", 0, "PARENT"))
+            self.assertEqual(m.data["latest_step"], trainer.state.global_step)
+
+    def test_exact_30_step_check_stops_on_tie_and_logs_every_step(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            trainer, reward = self._trainer(d, self.mixed, max_steps=31)
+            trainer.args.save_steps = 30
+            manifest, seen = self._attach(trainer, reward, d, {30: 19}, parent=19, interval=30)
+            trainer.train()
+            self.assertEqual((seen, trainer.state.global_step), ([30], 30))
+            self.assertEqual(manifest.data["selected_checkpoint"], "PARENT")
+            self.assertEqual(manifest.data["status"], "VALIDATION_PLATEAU")
+            self.assertTrue(self.runs.verify_checkpoint(d / "trainer/checkpoint-30"))
+            records = [json.loads(line) for line in (d / "training-metrics.jsonl").read_text().splitlines()]
+            self.assertTrue(set(range(1,31)) <= {r["step"] for r in records})
+
+    def test_training_generation_samples_instead_of_greedy(self):
+        with tempfile.TemporaryDirectory() as t:
+            trainer, _ = self._trainer(Path(t), self.mixed)
+            generation = trainer.generation_config
+            self.assertTrue(generation.do_sample)
+            self.assertEqual((generation.temperature, generation.top_p, generation.top_k), (0.7, 0.8, 20))
 
     def test_resume_evaluates_checkpoint_whose_check_never_ran(self):
         with tempfile.TemporaryDirectory() as t:
@@ -185,20 +207,32 @@ class TrainScriptGuardTests(unittest.TestCase):
 
     def test_registered_config_loads(self):
         cfg = self.load(self.cfg())
-        self.assertEqual((cfg["stopping"]["evaluation_interval_steps"], cfg["parent"]["solved"]), (30, 19))
-        self.assertFalse(cfg["sandbox"]["allow_local"])
-        self.assertNotIn("reward", cfg)  # no remote reward endpoint configuration exists any more
+        self.assertEqual(cfg["stopping"]["evaluation_interval_steps"], 30)
+        self.assertEqual(cfg["sandbox"]["backend"], "wasi")
+        self.assertNotIn("reward", cfg)
+
+    def test_defaults_are_embedded_and_do_not_read_a_config_file(self):
+        from unittest import mock
+        with mock.patch.object(Path, "read_text", side_effect=AssertionError("unexpected config read")):
+            cfg = self.tg.load_config()
+        self.assertEqual(cfg, self.cfg())
+        cfg["trainer"]["temperature"] = 0
+        self.assertEqual(self.tg.load_config()["trainer"]["temperature"], 0.7)
 
     def test_config_guards(self):
         for bad in (self.cfg(trainer__save_steps=25), self.cfg(trainer__save_total_limit=3),
                     self.cfg(device="cpu"), self.cfg(stopping__validation_problems=30),
-                    self.cfg(run_id="bad id"), self.cfg(sandbox__docker_context=None)):
+                    self.cfg(run_id="bad id"), self.cfg(sandbox__backend="docker"),
+                    self.cfg(trainer__temperature=0), self.cfg(trainer__num_generations=1),
+                    self.cfg(trainer__logging_steps=30), self.cfg(sandbox__endpoint="http://localhost:8000")):
             with self.assertRaises(ValueError):
                 self.load(bad)
 
-    def test_local_docker_endpoint_refused_without_allow_local(self):
+    def test_wasi_preflight_refuses_invalid_reward_controls(self):
         from unittest import mock
-        cfg = self.cfg()
-        with mock.patch.object(self.tg, "docker_endpoint", return_value="unix:///var/run/docker.sock"):
-            with self.assertRaisesRegex(ValueError, "separate CPU guest"):
-                self.tg.check_sandbox(cfg, [])
+        scorer = mock.Mock(side_effect=[(0.0, {}), (0.0, {})])
+        row = {"problem_id": "a", "reference_code": "good", "buggy_code": "bad"}
+        with mock.patch("scripts.grpo_wasi_scoring.WasiTrainScorer", return_value=scorer), \
+                mock.patch("scripts.grpo_wasi_scoring.isolation_preflight"):
+            with self.assertRaisesRegex(ValueError, "WASI controls failed"):
+                self.tg.check_sandbox(self.cfg(), [row])

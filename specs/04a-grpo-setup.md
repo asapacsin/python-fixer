@@ -1,9 +1,21 @@
-# Seed 17 GRPO setup
+# Seed-17 Docker-free GRPO setup
 
-The default command is in the [launch guide](../docs/grpo-command.md). The selected parent is the merged seed 17 SFT model at step 25. Its reference score is 19/32 with greedy decoding.
+Use the [launch guide](../docs/grpo-command.md). All default settings are embedded
+in `scripts/train_grpo.py`; the selected parent is merged seed-17 SFT step 25.
 
-`scripts/train_grpo.py` is a single process. Rewards and validation scoring use the repository's Docker sandbox interface directly. The Docker CLI reaches the separate CPU guest through a named SSH Docker context, and candidates run only inside `runsc` there. There is no reward service, port forward, mTLS endpoint or guest helper program (decision 2026-12-02, superseding the remote reward worker for this run).
+Per [ADR-006](../docs/adr/006-docker-free-wasi-rewards.md), trusted rewards and
+validation execute candidate Python in local capability-limited WebAssembly.
+No Docker, remote endpoint, IP address, port, tunnel or privileged operation is
+required. Runtime and stdlib hashes, actual capability probes, reference/buggy
+controls, verified train data and the frozen model are checked before launch.
 
-Train candidates are scored only against the train registry, re-verified under the current sandbox policy (`verification/evidence/m1-v9-train-reverified/`). Validation runs in the training process after each 30-update checkpoint. Greedy decoding of the live LoRA policy follows the parent's protocol (one prompt at a time, 512 new tokens, `enable_thinking=False`). The 32 frozen validation suites are scored with 60 s wall and 30 s CPU limits. The trainer-side controller reads validation fixtures for checkpoint comparison. Only prompt fields reach the generator. This mode does not claim evaluator-side secrecy of the exploratory validation fixtures. Sealed test data are outside this run.
+Sample four candidates with temperature .7, top_p .8, top_k 20 and optimize a
+fresh LoRA using Dr. GRPO. Log every optimizer step. Every 30 updates save/seal/
+mirror full Trainer state and validate greedily on the frozen 32 problems.
+Continue only at +1 solved over the best. Stop on the first tie or decline and
+keep the earliest best checkpoint or the SFT parent. Readiness constructs the
+actual BF16 trainer but performs zero optimizer updates.
 
-The stop rule, health stops and resume behaviour are implemented in `src/python_fixer/training/grpo_run.py` and tested on CPU with the real TRL Trainer (`tests/test_grpo_run.py`). The whole script has run end to end on CPU (`configs/grpo-cpu-smoke.json`). A run on a live GPU node with the remote CPU guest context is still unverified.
+The runtime change requires new three-repeat verification of all 391 training
+rows and a parent score under the same runtime as subsequent checkpoints.
+Preparation evidence is stored separately from historical runsc evidence.

@@ -5,8 +5,8 @@
     python scripts/train_grpo.py --resume             # continue from the latest sealed checkpoint
 
 Optimization is TRL 0.23.1 GRPOTrainer (Dr. GRPO loss, AdamW, constant LR after warmup).
-Train rewards: every candidate is executed in gVisor (runsc) through the Docker CLI, using
-the configured Docker context (an SSH endpoint on the separate CPU guest). There is no
+Train rewards: every candidate executes in a local capability-limited CPython WebAssembly
+instance. No Docker, SSH, TCP, IP address or port is used for rewards. There is no
 reward server, port forward or extra process. Validation: every `evaluation_interval_steps`
 updates the Trainer checkpoints. The callback then greedily decodes the 32 frozen validation
 prompts with the live policy, scores them in the same sandbox and applies the plateau rule
@@ -15,17 +15,94 @@ prompts with the live policy, scores them in the same sandbox and applies the pl
 from __future__ import annotations
 
 import argparse
+import copy
+import importlib.metadata
 import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
+# All settings for the default run live here; no config file is required.
+# Sampling is exploratory; these values are not claimed to be optimal.
+DEFAULT_CONFIG = {'status': 'PREPARATION_IN_PROGRESS; NOT_LAUNCHED',
+ 'run_id': 'python-fixer-grpo-seed17-wasi-v1',
+ 'seed': 17,
+ 'model_dir': '/.platform/state/python-fixer-sft-checkpoints/seed-17/selected-merged-step25',
+ 'model_sha256': 'f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070',
+ 'train_jsonl': '.ai-native/wasi-v2/train.jsonl',
+ 'train_jsonl_sha256': 'PREPARATION_REQUIRED',
+ 'validation_jsonl': 'verification/evidence/m1-v9/m1-fixtures-v9/validation.jsonl',
+ 'prompt_export': 'configs/grpo-validation-prompts.jsonl',
+ 'parent': {'report': '.ai-native/wasi-v2/parent.json',
+            'solved': 19,
+            'seed': 17,
+            'step': 25,
+            'evaluation_run_id': 'PREPARATION_REQUIRED'},
+ 'run_dir': '/tmp/python-fixer-grpo-seed17-wasi-v1',
+ 'checkpoint_mirror': '/.platform/state/python-fixer-grpo/checkpoints',
+ 'device': 'cuda',
+ 'sandbox': {'backend': 'wasi',
+             'runtime_dir': '/.platform/state/python-fixer-wasi-runtime',
+             'reward_workers': 4},
+ 'stopping': {'evaluation_interval_steps': 30,
+              'patience': 1,
+              'validation_problems': 32,
+              'max_new_tokens': 512,
+              'health_window_groups': 100,
+              'max_truncation': 0.2,
+              'max_zero_std': 0.9},
+ 'lora': {'r': 16,
+          'lora_alpha': 32,
+          'lora_dropout': 0.05,
+          'bias': 'none',
+          'task_type': 'CAUSAL_LM',
+          'target_modules': ['q_proj',
+                             'k_proj',
+                             'v_proj',
+                             'o_proj',
+                             'gate_proj',
+                             'up_proj',
+                             'down_proj']},
+ 'trainer': {'num_generations': 4,
+             'per_device_train_batch_size': 1,
+             'gradient_accumulation_steps': 16,
+             'generation_batch_size': 16,
+             'max_prompt_length': 1536,
+             'max_completion_length': 512,
+             'temperature': 0.7,
+             'top_p': 0.8,
+             'top_k': 20,
+             'learning_rate': 5e-06,
+             'lr_scheduler_type': 'constant_with_warmup',
+             'warmup_steps': 10,
+             'max_steps': 999990,
+             'num_iterations': 1,
+             'epsilon': 0.2,
+             'epsilon_high': 0.2,
+             'importance_sampling_level': 'token',
+             'loss_type': 'dr_grpo',
+             'scale_rewards': 'group',
+             'beta': 0.0,
+             'mask_truncated_completions': True,
+             'bf16': True,
+             'gradient_checkpointing': True,
+             'use_vllm': False,
+             'remove_unused_columns': False,
+             'logging_steps': 1,
+             'save_steps': 30,
+             'save_total_limit': None,
+             'report_to': 'none'},
+ 'source_train_sha256': '3cc3007c724d89692b24573af28f3882aba9407edabc4d07734ad8dfbcc67928'}
+
+LOCKED_VERSIONS = {"torch": "2.8.0", "transformers": "4.56.2", "peft": "0.17.1",
+                   "trl": "0.23.1", "accelerate": "1.10.1", "datasets": "4.1.1"}
+
 RUN_ID_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
 
 
@@ -44,8 +121,8 @@ def resolve(value: str | None) -> Path | None:
     return path if path.is_absolute() else (ROOT / path).resolve()
 
 
-def load_config(path: Path) -> dict:
-    cfg = json.loads(path.read_text(encoding="utf-8"))
+def load_config(path: Path | None = None) -> dict:
+    cfg = json.loads(path.read_text(encoding="utf-8")) if path else copy.deepcopy(DEFAULT_CONFIG)
     required = {"run_id", "seed", "model_dir", "model_sha256", "train_jsonl", "train_jsonl_sha256",
                 "validation_jsonl", "prompt_export", "parent", "run_dir", "checkpoint_mirror",
                 "sandbox", "stopping", "device", "lora", "trainer"}
@@ -65,17 +142,18 @@ def load_config(path: Path) -> dict:
         raise ValueError("save_total_limit must be null: the selected checkpoint may be any earlier one")
     if cfg["device"] not in {"cuda", "cpu"} or (cfg["device"] == "cpu") == bool(t.get("bf16")):
         raise ValueError("device must be cuda with bf16 or cpu without bf16")
-    if not isinstance(cfg["sandbox"].get("docker_context"), str):
-        raise ValueError("sandbox.docker_context is required")
+    sb = cfg["sandbox"]
+    if set(sb) != {"backend", "runtime_dir", "reward_workers"} or sb["backend"] != "wasi":
+        raise ValueError("sandbox requires local WASI; remote endpoints and Docker settings are forbidden")
+    if not isinstance(sb["runtime_dir"], str) or not 1 <= sb["reward_workers"] <= 4:
+        raise ValueError("invalid local WASI runtime settings")
+    if not 0 < t.get("temperature", 0) or not 0 < t.get("top_p", 0) <= 1 or t.get("top_k", -1) < 0:
+        raise ValueError("training requires stochastic sampling: positive temperature, top_p in (0,1], top_k >= 0")
+    if t.get("num_generations", 0) < 2 or t.get("loss_type") != "dr_grpo":
+        raise ValueError("training requires grouped stochastic generations and Dr. GRPO optimization")
+    if t.get("logging_steps") != 1:
+        raise ValueError("record every optimizer step (logging_steps=1)")
     return cfg
-
-
-def docker_endpoint(context: str) -> str:
-    out = subprocess.run(["docker", "context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"],
-                         capture_output=True, text=True, timeout=20)
-    if out.returncode:
-        raise ValueError(f"Docker context {context!r} is not configured: {out.stderr.strip()}")
-    return out.stdout.strip()
 
 
 def check_inputs(cfg: dict) -> dict:
@@ -106,6 +184,10 @@ def check_inputs(cfg: dict) -> dict:
                 raise ValueError(f"parent report {key} differs from the config")
         if report.get("split") != "validation" or report.get("prompt_export_sha256") != sha256(p["prompt_export"]):
             raise ValueError("parent report is not a validation record on the same prompt export")
+        from scripts.grpo_wasi_scoring import make_sandbox
+        if (report.get("model_sha256") != cfg["model_sha256"]
+                or report.get("policy_sha256") != make_sandbox(cfg, validation=True).policy.sha256):
+            raise ValueError("parent model or WASI validation protocol differs from the prepared baseline")
         if report.get("tokenizer_sha256") and report["tokenizer_sha256"] != sha256(p["model_dir"] / "tokenizer.json"):
             raise ValueError("tokenizer differs from the evaluated parent")
     if not 0 <= parent.get("solved", -1) <= 32:
@@ -120,36 +202,74 @@ def check_inputs(cfg: dict) -> dict:
 
 
 def check_sandbox(cfg: dict, rows: list[dict]):
-    """Point the Docker CLI at the CPU guest, then require reward 1.0/0.0 on known controls."""
-    sb = cfg["sandbox"]
-    endpoint = docker_endpoint(sb["docker_context"])
-    if not endpoint.startswith("ssh://") and not sb.get("allow_local"):
-        raise ValueError(f"Docker context {sb['docker_context']!r} points at {endpoint}; candidates must run "
-                         "on the separate CPU guest (ssh:// endpoint). allow_local is for CPU smoke runs only")
-    os.environ["DOCKER_CONTEXT"] = sb["docker_context"]
-    os.environ.pop("DOCKER_HOST", None)  # DOCKER_HOST would silently override the context
-    from scripts.grpo_local_scoring import make_train_scorer
-    try:
-        scorer = make_train_scorer(rows, resolve(sb["train_policy"]), concurrency=sb.get("reward_workers", 1))
-    except ValueError as exc:
-        raise ValueError(f"{exc}. The train registry must be verified under the current sandbox policy "
-                         "(scripts/reverify_train_subset.py)") from exc
+    """Verify local WebAssembly capabilities and known reference/buggy controls."""
+    from scripts.grpo_wasi_scoring import WasiTrainScorer, isolation_preflight
+    scorer = WasiTrainScorer(rows, cfg)
+    isolation_preflight(scorer.sandbox)
     probe = rows[0]
-    good, bad = scorer(probe["problem_id"], probe["reference_code"])[0], scorer(probe["problem_id"], probe["buggy_code"])[0]
+    good = scorer(probe["problem_id"], probe["reference_code"])[0]
+    bad = scorer(probe["problem_id"], probe["buggy_code"])[0]
     if good != 1.0 or bad != 0.0:
-        raise ValueError(f"sandbox controls failed: reference={good} buggy={bad}")
-    return scorer, endpoint
+        raise ValueError(f"WASI controls failed: reference={good} buggy={bad}")
+    return scorer, "local-wasi:no-network"
+
+
+def check_model_setup(cfg, inputs, scorer):
+    """Construct the actual BF16/LoRA/GRPO trainer; perform zero optimizer updates."""
+    import torch
+    from peft import LoraConfig
+    from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
+    from python_fixer.training.grpo import build_prompts, make_trainer
+    from python_fixer.training.sft import assert_only_lora_trainable
+    set_seed(cfg["seed"])
+    model_dir = inputs["paths"]["model_dir"]
+    tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
+    model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype=torch.bfloat16,
+                attn_implementation="sdpa", local_files_only=True)
+    prompts, filtered = build_prompts(inputs["rows"], tokenizer, cfg["trainer"]["max_prompt_length"])
+    if not prompts:
+        raise ValueError("no training prompts fit the configured context")
+    with tempfile.TemporaryDirectory(prefix="grpo-construction-check-") as temporary:
+        trainer, _ = make_trainer(model, tokenizer, prompts, cfg, temporary, scorer,
+                    peft_config=LoraConfig(**cfg["lora"]), reward_workers=cfg["sandbox"]["reward_workers"])
+        trainable = assert_only_lora_trainable(trainer.model)
+        generation = trainer.generation_config
+        if not generation.do_sample or any(getattr(generation,k) != cfg["trainer"][k]
+                                        for k in ("temperature", "top_p", "top_k")):
+            raise ValueError("trainer generation does not match stochastic training settings")
+        record = {"status": "PASS", "optimizer_updates": 0, "seed": cfg["seed"],
+                  "model_sha256": cfg["model_sha256"], "train_sha256": cfg["train_jsonl_sha256"],
+                  "train_prompts": len(prompts), "filtered_prompts": len(filtered),
+                  "trainable": trainable, "sampled_training": generation.do_sample,
+                  "generation": {k: getattr(generation,k) for k in ("temperature","top_p","top_k")},
+                  "checkpoint_interval": cfg["stopping"]["evaluation_interval_steps"],
+                  "parent_solved": cfg["parent"]["solved"], "gpu": torch.cuda.get_device_name(0),
+                  "train_policy_sha256": scorer.sandbox.policy.sha256}
+    destination = resolve(cfg["train_jsonl"]).parent / "launch-check.json"
+    destination.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return record
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--config", type=Path, default=ROOT / "configs/grpo-seed17-continuation.json")
+    ap.add_argument("--config", type=Path, help="optional override for separately registered smoke runs")
+    ap.add_argument("--show-config", action="store_true", help="print built-in settings; no model or training")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--resume", action="store_true")
     args = ap.parse_args(argv)
     manifest = None
     try:
         cfg = load_config(args.config)
+        if args.show_config:
+            print(json.dumps(cfg, indent=2))
+            return 0
+        # All model/data assets must be staged before launch. Disable network integrations.
+        os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_DATASETS_OFFLINE="1",
+                          HF_HUB_DISABLE_TELEMETRY="1", WANDB_DISABLED="true")
+        for package, expected in LOCKED_VERSIONS.items():
+            actual = importlib.metadata.version(package).split("+")[0]
+            if actual != expected:
+                raise ValueError(f"{package} version {actual} differs from lock {expected}")
         inputs = check_inputs(cfg)
         p, rows, parent = inputs["paths"], inputs["rows"], inputs["parent"]
         run_dir, mirror_root = p["run_dir"], p["checkpoint_mirror"]
@@ -165,6 +285,7 @@ def main(argv=None) -> int:
             raise RuntimeError("a BF16-capable CUDA device is required")
         scorer, endpoint = check_sandbox(cfg, rows)
         if args.check:
+            check_model_setup(cfg, inputs, scorer)
             print(f"Checks passed: inputs, sandbox controls via {endpoint}, {cfg['device']} device. No training.")
             return 0
 
@@ -175,9 +296,9 @@ def main(argv=None) -> int:
                                                     finish, greedy_candidates, now)
         from python_fixer.training.runs import ValidationPlateau, latest_verified_checkpoint
         from python_fixer.training.sft import assert_only_lora_trainable
-        from scripts.grpo_local_scoring import score_validation_candidates
+        from scripts.grpo_wasi_scoring import score_validation_candidates
 
-        config_sha = sha256(args.config)
+        config_sha = hashlib.sha256(json.dumps(cfg, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         stop = cfg["stopping"]
         resume_from = None
         if args.resume:
@@ -230,7 +351,6 @@ def main(argv=None) -> int:
                                        reward_workers=cfg["sandbox"].get("reward_workers", 1),
                                        use_cpu=cfg["device"] == "cpu")
         manifest.data["trainable"] = assert_only_lora_trainable(trainer.model)
-        validation_policy = resolve(cfg["sandbox"]["validation_policy"])
 
         def evaluate(live_model, step: int) -> dict:
             candidates = greedy_candidates(live_model, tokenizer, inputs["prompt_rows"],
@@ -240,7 +360,7 @@ def main(argv=None) -> int:
             tmp.write_text("".join(json.dumps(c, ensure_ascii=False, separators=(",", ":")) + "\n"
                                    for c in candidates), encoding="utf-8")
             os.replace(tmp, cpath)
-            report = score_validation_candidates(p["validation_jsonl"], cpath, validation_policy,
+            report = score_validation_candidates(p["validation_jsonl"], cpath, cfg,
                                                  seed=cfg["seed"], step=step, run_id=cfg["run_id"],
                                                  parent_evaluation_run_id=parent.get("evaluation_run_id") or "")
             rpath = run_dir / "evaluations" / f"step-{step}.json"

@@ -2,15 +2,18 @@
   "schema_version": 1,
   "task_id": "grpo-seed17-continuation",
   "milestone": "M4 exploratory GRPO continuation",
-  "goal": "Train a fresh seed-17 LoRA adapter on the selected merged seed-17 SFT model and stop at the registered validation plateau.",
+  "goal": "Prepare (do not launch) local-only Dr. GRPO over selected merged seed-17 SFT weights; stochastic training and 30-update validation plateau stopping.",
   "acceptance": [
     "Require the pinned parent, re-verified train registry, frozen validation file, prompt export and an off-filesystem checkpoint mirror.",
     "Initialize a new LoRA adapter over the frozen merged SFT model; keep non-LoRA weights frozen.",
-    "Score train candidates in-process through the train registry and runsc reached via a named SSH Docker context; no reward service or port forward.",
+    "Score inside hash-pinned local CPython WebAssembly instances; no Docker, reward server, SSH/TCP endpoint or port. Pass live capability and resource probes before training.",
     "Every 30 updates: seal and mirror a resumable checkpoint, greedily decode 32 validation prompts with the live policy in-process, and score them in the sandbox.",
     "Treat at least one additional solved validation problem as improvement; stop at the first check without improvement over the best score.",
     "Apply spec 04 health stops (non-finite loss/grad norm; truncation >20% or zero-std >90% over 100 groups).",
-    "Resume from the newest sealed checkpoint and complete an interrupted validation check before further updates."
+    "Resume from the newest sealed checkpoint and complete an interrupted validation check before further updates.",
+    "Default hyperparameters live in scripts/train_grpo.py; four stochastic candidates per prompt at temperature .7, top_p .8, top_k 20.",
+    "Log every optimizer step and retain the earliest best checkpoint, including the parent when no checkpoint improves.",
+    "Preserve frozen byte-level train/prompt hashes across Windows checkout by pinning JSONL to LF."
   ],
   "approved_paths": [
     "configs/grpo-cpu-smoke.json",
@@ -26,12 +29,29 @@
     "tests/test_grpo_run.py",
     "verification/contracts/grpo-seed17-continuation.json",
     "verification/evidence/grpo-cpu-smoke/",
-    "verification/evidence/m1-v9-train-reverified/"
+    "verification/evidence/m1-v9-train-reverified/",
+    "scripts/prepare_grpo_node.sh",
+    "docs/adr/005-local-only-grpo.md",
+    "scripts/run_grpo_on_node.ps1",
+    ".gitattributes",
+    "README.md",
+    "reports/README.md",
+    "GRPO_STRATEGY.md",
+    "configs/wasi-runtime.lock.json",
+    "scripts/grpo_wasi_scoring.py",
+    "scripts/prepare_grpo_wasi.py",
+    "scripts/install_wasi_runtime.py",
+    "src/python_fixer/sandbox/wasi.py",
+    "src/python_fixer/sandbox/child_wasi.py",
+    "tests/test_wasi_sandbox.py",
+    "docs/adr/006-docker-free-wasi-rewards.md",
+    "scripts/derive_sft_parent_reports.py",
+    "tests/test_sft_parent_report_derivation.py"
   ],
   "dependencies": [
     "Selected merged seed-17 SFT checkpoint with model.safetensors SHA-256 f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070",
     "Frozen v9 train and validation partitions and the prompt export",
-    "Named SSH Docker context for the isolated CPU guest, runsc runtime and pinned image",
+    "Hash-locked Wasmtime 51.0.0, CPython 3.12.0 WASI and read-only stdlib; reverified train registry and parent score under that exact runtime.",
     "CUDA training node and separately mounted persistent checkpoint mirror"
   ],
   "bounds": {
@@ -51,5 +71,15 @@
     "Do not interpret the aggregate evaluator report alone as attesting the merged SFT parent SHA; use the local run manifest and evaluation records.",
     "If the defensive Trainer horizon is reached while still improving, record SAFETY_HORIZON_REACHED and do not call it a validation plateau."
   ],
-  "evidence_level": "CPU: unit tests on real TRL Trainer and an end-to-end CPU smoke with real model and runsc; GPU/remote-guest run not verified"
+  "evidence_level": "Final runtime verification and readiness pending; zero real GRPO updates authorized in preparation.",
+  "implementation_bounds": {
+    "max_fix_attempts_per_gate": 3,
+    "max_setup_seconds": 3600,
+    "training_launches": 0
+  },
+  "independent_review": {
+    "required": true,
+    "read_only": true,
+    "status": "NOT_VERIFIED"
+  }
 }

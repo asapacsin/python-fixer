@@ -1,2 +1,6 @@
 models/qwen3-0.6b-sft-continuation-seed17-selected/model.safetensors filter=lfs diff=lfs merge=lfs -text
 models/qwen3-0.6b-sft-continuation-seed43-selected/model.safetensors filter=lfs diff=lfs merge=lfs -text
+*.jsonl text eol=lf
+*.sh text eol=lf
+configs/** text eol=lf
+verification/** text eol=lf

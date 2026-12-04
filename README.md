@@ -63,8 +63,8 @@ These are exploratory validation results. The SFT vs. base comparison used a lon
 
 ## Explore the artifacts
 
-- [SFT seed 17](models/qwen3-0.6b-sft-e1-seed17) · [SFT seed 29](models/qwen3-0.6b-sft-e1-seed29) · [SFT seed 43](models/qwen3-0.6b-sft-e1-seed43)
-- [Published GRPO round 2 adapter](models/qwen3-0.6b-grpo-round2-seed17)
+- [SFT seed 17](models/qwen3-0.6b-sft-e1-seed17/adapter_config.json) · [SFT seed 29](models/qwen3-0.6b-sft-e1-seed29/adapter_config.json) · [SFT seed 43](models/qwen3-0.6b-sft-e1-seed43/adapter_config.json)
+- [Published GRPO round 2 adapter](models/qwen3-0.6b-grpo-round2-seed17/README.md)
 - [Adapter loading notes and pinned base revision](models/README.md)
 - [Experiment plan](specs/09-experiment-plan.md) · [Engineering roadmap](docs/implementation-roadmap.md)
 

@@ -76,6 +76,7 @@ def derive_reports(output_dir: Path = OUTPUT) -> list[Path]:
     frozen_policy_sha = Policy.load(POLICY_CONFIG).sha256
     raw_validation_sha = sha256_file(VALIDATION)
     normalized_validation_sha = sha256_bytes(VALIDATION.read_bytes().replace(b"\r\n", b"\n"))
+    windows_validation_sha = sha256_bytes(VALIDATION.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     expected_ids = [row.get("problem_id") for row in validation_rows]
 
     if (extended.get("evidence_kind") != "EXPLORATORY_PAIRED_GREEDY_VALIDATION"
@@ -84,7 +85,7 @@ def derive_reports(output_dir: Path = OUTPUT) -> list[Path]:
             or len(validation_rows) != 32
             or len(set(expected_ids)) != 32):
         raise ValueError("the source report and frozen validation split must contain 32 unique problems")
-    if (extended.get("dataset_sha256") not in {raw_validation_sha, normalized_validation_sha}
+    if (extended.get("dataset_sha256") not in {raw_validation_sha, normalized_validation_sha, windows_validation_sha}
             or extended.get("dataset_sha256") not in {
                 config["validation_sha256_windows_raw"],
                 config["validation_sha256_lf_normalized"],
