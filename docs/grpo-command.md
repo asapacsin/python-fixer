@@ -47,8 +47,8 @@ library is exposed read-only; model files, host paths, environment, GPU devices
 and network are unavailable. CPU/wall time, memory and output are bounded.
 
 All 391 train rows require three repeated reference/buggy verifications under
-the exact runtime identity. Preparation data and proofs are stored in
-`.ai-native/wasi-v2/`. The parent model's cached, hash-bound greedy generations
+the exact runtime identity. Prepared data and proofs are committed in
+`verification/evidence/grpo-wasi-v2/` (see `SHA256SUMS`). The parent model's cached, hash-bound greedy generations
 are scored under the same validation runtime as every later GRPO checkpoint.
 Historical runsc scores are not silently reused for a different runtime.
 

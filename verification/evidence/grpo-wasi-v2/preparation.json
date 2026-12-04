@@ -1,0 +1,10 @@
+{
+  "train_sha256": "76f1feb3efadea34be25915e099207648534fee252fd636b96219e0716d3405a",
+  "train_rows": 391,
+  "parent_solved": 19,
+  "parent_evaluation_run_id": "b91f1110-67e0-445c-b015-23e7202484d8",
+  "train_policy_sha256": "d98c7c20ab02014bb25581131ae8c15437dfbf1aaf9ff669cd25a11923970f55",
+  "validation_policy_sha256": "f031805cf8a567fb046dd36d369ba66ca647f6cab398e3636625e6390bcd980f",
+  "runtime_identity": "python-wasi@sha256:04e3946a4900971023993b5bde866de1ed0e91691587c88a50a513326b5f36c4",
+  "training_updates": 0
+}

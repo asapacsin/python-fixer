@@ -1,0 +1,278 @@
+{
+  "evidence_kind": "EXPLORATORY_WASI_GREEDY_VALIDATION",
+  "evaluation_run_id": "b91f1110-67e0-445c-b015-23e7202484d8",
+  "parent_evaluation_run_id": "",
+  "training_run_id": "seed17-sft-wasi-baseline",
+  "split": "validation",
+  "seed": 17,
+  "step": 25,
+  "problems": 32,
+  "solved": 19,
+  "pass_at_1": 0.59375,
+  "policy_sha256": "f031805cf8a567fb046dd36d369ba66ca647f6cab398e3636625e6390bcd980f",
+  "runtime_identity": "python-wasi@sha256:04e3946a4900971023993b5bde866de1ed0e91691587c88a50a513326b5f36c4",
+  "candidate_file_sha256": "55828d71810b572ee6047646cb9c394f148b845c090ce5e493f2b0215fa7b126",
+  "results": [
+    {
+      "problem_id": "fixture-anagram-v3-2bec0df63097",
+      "candidate_sha256": "1946e96a0c954669b7cff130812f90994b717ffbbf39d93023f03f870c1dc6e3",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-capitalize_words-v2-2bec0df63097",
+      "candidate_sha256": "2b18e8e5ffda6fd23026be27f0a24cdb0c6cc9a33f4f40faff4491b959c61a6c",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 1,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-cart_total-v3-2bec0df63097",
+      "candidate_sha256": "45b923df86a43d71a023f7ec9f017ca38475e2dbe6a86b931d77ce97f9dc533b",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-contains-v1-2bec0df63097",
+      "candidate_sha256": "764d5ae37d3cc7c6b0a080a183257f240f891373236790e9d68df4d8c6361bbe",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-count_at_most-v4-2bec0df63097",
+      "candidate_sha256": "6a0bae427193235f3f8f4915479377df77fb6657a4ce3c0c8391d8a80245f391",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 5,
+      "total_tests": 5
+    },
+    {
+      "problem_id": "fixture-count_equal-v1-2bec0df63097",
+      "candidate_sha256": "c85b7715caa7c7d7933077ccd6f546a90e8b12224c6d2154c76478e004efe34d",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-count_in_range-v2-2bec0df63097",
+      "candidate_sha256": "4106e9eb47244bde88608ba02a4a996bb930c45bdfbe723ea2c7c74d0165cb22",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-count_positive-v1-2bec0df63097",
+      "candidate_sha256": "77204f26e2d649a119c5b2720353039c3aeea048b842bee2509badb6830c1972",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-diagonal_sum-v3-2bec0df63097",
+      "candidate_sha256": "b601b3814c64869cc3c7185b9e629e8f54d96394d52d4acbc98e843d305eb6a1",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 2,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-factorial_trailing_zeros-v4-2bec0df63097",
+      "candidate_sha256": "ae051c57796ed7d43eac9602feb1709001ecd61df28fc0e6e63c91a79facbc96",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 6,
+      "total_tests": 6
+    },
+    {
+      "problem_id": "fixture-final_balance-v3-2bec0df63097",
+      "candidate_sha256": "025ce9028c30011296365e99b7b5432be301681c96b3e4a1d42f22540bf61adb",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 1,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-floors_visited-v4-2bec0df63097",
+      "candidate_sha256": "aab72e49517aec54ed05f2a48c61d65d69d3b03d6db731ce6b734e6891925a3a",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 3,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-gray_code-v4-2bec0df63097",
+      "candidate_sha256": "624b4c174000c041707bb9837a6752406431ce82b69a7e72134bc5351d5ee2b2",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-has_cycle-v3-2bec0df63097",
+      "candidate_sha256": "7120e7fa959056d2d6fa8ecca94a010ba52b74121a195bf259762750867a5faf",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 2,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-hex_to_rgb-v4-2bec0df63097",
+      "candidate_sha256": "c777995203c8bc708ec077fc8fa3e4d9797c071adc8b69ff48e516ad8a78b806",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 2,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-index_of_max-v2-2bec0df63097",
+      "candidate_sha256": "4228240b02858aad05f9e22e5fec2f5412c87f107f2cc56281254c87bb863d63",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-initials-v4-2bec0df63097",
+      "candidate_sha256": "33e4f565d805d2e9f769af1dac8459a1447086d4d4d7df8d09d5add09c7c91f7",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-levenshtein-v3-2bec0df63097",
+      "candidate_sha256": "a397c1e61cab20d23be61d4f75afe874ad6a4829aa708dee8c12431d05c031a8",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 2,
+      "total_tests": 5
+    },
+    {
+      "problem_id": "fixture-lru_hits-v4-2bec0df63097",
+      "candidate_sha256": "a7f56aed73108427aed8c9a2502c4596e4b827d4c54385c8f3bac6a80798ad14",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 3,
+      "total_tests": 5
+    },
+    {
+      "problem_id": "fixture-next_light-v4-2bec0df63097",
+      "candidate_sha256": "c718cc24eadfce2d08c004ca81daf7544518008ac6d2f5ea17e1eae2df023a02",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 2,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-one_edit_away-v4-2bec0df63097",
+      "candidate_sha256": "23b7955418ad1dd72d629654b2036ef4b9dbded35d6023180ddd3978f38ee131",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 3,
+      "total_tests": 6
+    },
+    {
+      "problem_id": "fixture-ordinal-v4-2bec0df63097",
+      "candidate_sha256": "973229212c34ccdfc08dd69e51d8e86efec7a1e40dcf4b77588575e74096ba8e",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 6,
+      "total_tests": 6
+    },
+    {
+      "problem_id": "fixture-password_score-v4-2bec0df63097",
+      "candidate_sha256": "34090d99b5554c5fd0bbc26a0984a9778b4178c85272ec08e7e085353a50f203",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 5,
+      "total_tests": 5
+    },
+    {
+      "problem_id": "fixture-power_two-v1-2bec0df63097",
+      "candidate_sha256": "cdd2b2d7ccc7176367fbead483dd93916c646ae9a9f4a03cdfbb86afa3bf2b16",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-prefix-v1-2bec0df63097",
+      "candidate_sha256": "2054995ac50ba633594e7ecf4037eb92846330b406d9137dc708a87598423fb7",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-remove_value-v2-2bec0df63097",
+      "candidate_sha256": "a160624d838bdbb9280304a87dca346b0d51d3735910c2692a5d59662434d629",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-run_length-v3-2bec0df63097",
+      "candidate_sha256": "da1e2a5265050e7e52e8bc938179388060c14b2cc75e156a2d7de8ea402ccf28",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 4,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-shortest_hops-v3-2bec0df63097",
+      "candidate_sha256": "0a10d93497469027294faf1fa4406bdc3ce0e0c9f6d3f943616eceb908834b5f",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 4,
+      "total_tests": 5
+    },
+    {
+      "problem_id": "fixture-simulate_queue-v3-2bec0df63097",
+      "candidate_sha256": "44df5a5c6b45bbd4f1a95fb5bde1919d2b9da3d6b6bcb3279de78ad1da9d0762",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 3,
+      "total_tests": 4
+    },
+    {
+      "problem_id": "fixture-totient-v4-2bec0df63097",
+      "candidate_sha256": "3ebc6f07042e8cfed3cb73d66beb417e5940d4a1d993f46bb522c3f6d4d0222c",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 5,
+      "total_tests": 5
+    },
+    {
+      "problem_id": "fixture-weekday_after-v3-2bec0df63097",
+      "candidate_sha256": "6eaeae7d8f368f331322f1dba7856d5140d4d82728b73a5f1179ac807601e2f0",
+      "status": "OK",
+      "solved": true,
+      "passed_tests": 5,
+      "total_tests": 5
+    },
+    {
+      "problem_id": "fixture-without_value-v4-2bec0df63097",
+      "candidate_sha256": "9c37df8afc6878759dcd60cdd46d53d0d7c5a276c66f559275be5520f4eaff68",
+      "status": "OK",
+      "solved": false,
+      "passed_tests": 3,
+      "total_tests": 4
+    }
+  ],
+  "inference_device": "cpu",
+  "inference_dtype": "bfloat16",
+  "model_sha256": "f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070",
+  "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+  "prompt_export_sha256": "37d3ec290fdb4a368a9c1a5145da9096d87ea5b701217da7005fd1f8698bd511"
+}

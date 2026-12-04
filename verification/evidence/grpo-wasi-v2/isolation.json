@@ -1,0 +1,15 @@
+{
+  "status": "PASS",
+  "checks": {
+    "host_files_denied": true,
+    "gpu_denied": true,
+    "no_inherited_env": true,
+    "stdlib_readonly": true,
+    "network_denied": true,
+    "timeout_enforced": true,
+    "memory_enforced": true,
+    "output_enforced": true
+  },
+  "runtime_identity": "python-wasi@sha256:04e3946a4900971023993b5bde866de1ed0e91691587c88a50a513326b5f36c4",
+  "policy_sha256": "d98c7c20ab02014bb25581131ae8c15437dfbf1aaf9ff669cd25a11923970f55"
+}

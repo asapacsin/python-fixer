@@ -1,0 +1,24 @@
+{
+  "status": "PASS",
+  "optimizer_updates": 0,
+  "seed": 17,
+  "model_sha256": "f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070",
+  "train_sha256": "76f1feb3efadea34be25915e099207648534fee252fd636b96219e0716d3405a",
+  "train_prompts": 391,
+  "filtered_prompts": 0,
+  "trainable": {
+    "trainable_tensors": 392,
+    "trainable_params": 10092544
+  },
+  "sampled_training": true,
+  "generation": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20
+  },
+  "checkpoint_interval": 30,
+  "parent_solved": 19,
+  "device": "cpu",
+  "gpu": null,
+  "train_policy_sha256": "d98c7c20ab02014bb25581131ae8c15437dfbf1aaf9ff669cd25a11923970f55"
+}
