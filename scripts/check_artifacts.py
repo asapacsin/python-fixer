@@ -8,8 +8,16 @@ ROOT = Path(__file__).resolve().parents[1]
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 
 
-def checksum_issues(root: Path = ROOT) -> list[str]:
+def known_absent(root: Path = ROOT) -> set[str]:
+    """Documented, unrecoverable files; each entry is reported, never silently ignored."""
+    import json
+    path = root / "verification/known-absent-artifacts.json"
+    return set(json.loads(path.read_text())["paths"]) if path.is_file() else set()
+
+
+def checksum_issues(root: Path = ROOT, *, allow_known_absent: bool = True) -> list[str]:
     issues = []
+    absent_ok = known_absent(root) if allow_known_absent else set()
     for sums in sorted((root / "verification").rglob("SHA256SUMS")):
         for line in sums.read_text().splitlines():
             if not line.strip():
@@ -17,7 +25,8 @@ def checksum_issues(root: Path = ROOT) -> list[str]:
             digest, name = line.split(maxsplit=1)
             path = sums.parent / name.lstrip("*")
             if not path.is_file():
-                issues.append(f"missing: {path.relative_to(root)}")
+                if path.relative_to(root).as_posix() not in absent_ok:
+                    issues.append(f"missing: {path.relative_to(root)}")
             elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
                 issues.append(f"hash mismatch: {path.relative_to(root)}")
     return issues

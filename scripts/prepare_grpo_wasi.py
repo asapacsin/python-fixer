@@ -27,10 +27,14 @@ def prepare():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime-dir', type=Path, help='local runtime override for CPU preparation')
     parser.add_argument('--data-only', action='store_true', help='verify train data without loading a model')
+    parser.add_argument('--model-dir', type=Path, help='local copy of the pinned merged model (hash still enforced)')
+    parser.add_argument('--device', default='cuda', help='inference device for the greedy parent baseline (cuda or cpu)')
     args = parser.parse_args()
     cfg = load_config()
     if args.runtime_dir:
         cfg['sandbox']['runtime_dir'] = str(args.runtime_dir.absolute())
+    if args.model_dir:
+        cfg['model_dir'] = str(args.model_dir.absolute())
     os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_DATASETS_OFFLINE='1',
                       HF_HUB_DISABLE_TELEMETRY='1')
     output = (ROOT / cfg['train_jsonl']).parent
@@ -106,7 +110,7 @@ def prepare():
         set_seed(17)
         tokenizer = AutoTokenizer.from_pretrained(model_dir,local_files_only=True)
         model = AutoModelForCausalLM.from_pretrained(model_dir,torch_dtype=torch.bfloat16,
-                    attn_implementation='sdpa',local_files_only=True).to('cuda')
+                    attn_implementation='sdpa',local_files_only=True).to(args.device)
         print('Measuring seed-17 SFT baseline on 32 validation problems (inference only)',flush=True)
         prompts = parse_prompt_export(resolve(cfg['prompt_export']).read_bytes())
         candidates = greedy_candidates(model,tokenizer,prompts,512)
@@ -114,7 +118,8 @@ def prepare():
         cpath.write_text(''.join(json.dumps(c,separators=(',',':'))+'\n' for c in candidates))
         parent = score_validation_candidates(resolve(cfg['validation_jsonl']),cpath,cfg,
                     seed=17,step=25,run_id='seed17-sft-wasi-baseline')
-        parent.update(model_sha256=cfg['model_sha256'],tokenizer_sha256=sha256(model_dir/'tokenizer.json'),
+        parent.update(inference_device=args.device, inference_dtype='bfloat16',
+                      model_sha256=cfg['model_sha256'],tokenizer_sha256=sha256(model_dir/'tokenizer.json'),
                       prompt_export_sha256=sha256(resolve(cfg['prompt_export'])))
         parent_path.write_text(json.dumps(parent,indent=2)+'\n')
     result = {'train_sha256':manifest['train_sha256'], 'train_rows':manifest['rows'],

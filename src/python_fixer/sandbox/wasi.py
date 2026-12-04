@@ -61,6 +61,15 @@ class WasiSandbox:
         self._verify_lock = threading.Lock()
 
     def available(self):
+        self._verify_runtime()
+        import wasmtime
+        # Compile the interpreter now, before any candidate is scored. The gateway
+        # starts a candidate's wall clock before calling invoke_suite, so a lazy
+        # first compile (about 2 s alone, about 8 s on 4 threads) used to land in
+        # the 5 s budget and score correct references as TIMEOUT.
+        self._compiled(wasmtime)
+
+    def _verify_runtime(self):
         with self._verify_lock:
             if self._verified:
                 return
@@ -85,15 +94,30 @@ class WasiSandbox:
             except (OSError, ImportError, ValueError) as exc:
                 raise SandboxUnavailable(str(exc)) from exc
 
+    def _compiled(self, w):
+        # Compile the hash-locked interpreter once per sandbox; each thread gets its
+        # own Engine (epoch interruption is engine-wide, so engines are not shared)
+        # and deserializes these bytes, which this process produced itself.
+        with self._verify_lock:
+            if getattr(self, "_module_bytes", None) is None:
+                engine = w.Engine(self._engine_config(w))
+                path = str(Path(self.policy.runtime_dir) / "python/bin/python-3.12.0.wasm")
+                self._module_bytes = w.Module.from_file(engine, path).serialize()
+            return self._module_bytes
+
+    @staticmethod
+    def _engine_config(w):
+        cfg = w.Config()
+        cfg.epoch_interruption = True
+        cfg.wasm_threads = False
+        return cfg
+
     def _runtime(self):
         self.available()
         if not hasattr(self._threads, "runtime"):
             import wasmtime as w
-            cfg = w.Config()
-            cfg.epoch_interruption = True
-            cfg.wasm_threads = False
-            engine = w.Engine(cfg)
-            module = w.Module.from_file(engine, str(Path(self.policy.runtime_dir) / "python/bin/python-3.12.0.wasm"))
+            engine = w.Engine(self._engine_config(w))
+            module = w.Module.deserialize(engine, self._compiled(w))
             linker = w.Linker(engine)
             linker.define_wasi()
             self._threads.runtime = w, engine, module, linker

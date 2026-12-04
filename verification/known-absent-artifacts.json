@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "reason": "Listed in committed SHA256SUMS but never committed: .gitignore excludes *.log. The original logs are unrecoverable from Git; the hashes stay as historical claims that cannot be re-verified. Recorded as a limitation in specs/04b-grpo-preparation-paused.md. A listed file that reappears is hash-checked normally.",
+  "paths": [
+    "verification/evidence/m1-v8/build-v8.log",
+    "verification/evidence/m1-v9/build-v9.log",
+    "verification/evidence/m3-m7-cpu/artifact-checks.log",
+    "verification/evidence/m3-m7-cpu/cpu-training-unit.log"
+  ]
+}

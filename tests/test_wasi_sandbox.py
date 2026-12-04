@@ -33,6 +33,25 @@ class WasiIntegrationTests(unittest.TestCase):
             result=self.sandbox.invoke(code,'repair(x)',{'args':[1],'kwargs':{}})
             self.assertEqual(result['status'],'POLICY_VIOLATION')
 
+    def test_cold_parallel_reward_threads_do_not_time_out_correct_code(self):
+        # Regression: GRPO opens a fresh 4-thread pool per reward call. A lazy
+        # per-thread interpreter compile (about 8 s on 4 threads) ran inside the
+        # gateway's 5 s candidate window and scored correct references TIMEOUT.
+        from concurrent.futures import ThreadPoolExecutor
+        from python_fixer.sandbox.gateway import execute_suite
+        from python_fixer.sandbox.wasi import WasiPolicy, WasiSandbox
+        sandbox = WasiSandbox(WasiPolicy(str(RUNTIME)))  # cold: nothing compiled yet
+        sandbox.available()                              # what every scorer calls first
+        row = {'signature': 'repair(x)',
+               'tests': [{'test_id': str(i), 'args': [i], 'kwargs': {}, 'expected': i + 1} for i in range(3)]}
+        for _ in range(2):  # two "steps", each with brand-new threads
+            with ThreadPoolExecutor(4) as pool:
+                results = list(pool.map(lambda _: execute_suite(
+                    sandbox, row, 'def repair(x):\n    return x + 1\n'), range(4)))
+            for result in results:
+                self.assertEqual(result['status'], 'OK')
+                self.assertEqual(sorted(result['passed_ids']), ['0', '1', '2'])
+
     def test_trusted_comparison_rejects_forged_pass(self):
         from python_fixer.sandbox.gateway import execute_suite
         row={'signature':'repair(x)','tests':[{'test_id':'a','args':[1],'kwargs':{},'expected':2}]}

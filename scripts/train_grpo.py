@@ -243,7 +243,8 @@ def check_model_setup(cfg, inputs, scorer):
                   "trainable": trainable, "sampled_training": generation.do_sample,
                   "generation": {k: getattr(generation,k) for k in ("temperature","top_p","top_k")},
                   "checkpoint_interval": cfg["stopping"]["evaluation_interval_steps"],
-                  "parent_solved": cfg["parent"]["solved"], "gpu": torch.cuda.get_device_name(0),
+                  "parent_solved": cfg["parent"]["solved"], "device": cfg["device"],
+                  "gpu": torch.cuda.get_device_name(0) if cfg["device"] == "cuda" else None,
                   "train_policy_sha256": scorer.sandbox.policy.sha256}
     destination = resolve(cfg["train_jsonl"]).parent / "launch-check.json"
     destination.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")

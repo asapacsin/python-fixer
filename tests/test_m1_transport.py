@@ -19,7 +19,9 @@ class TransportTests(unittest.TestCase):
         cls.root = Path(cls.tmp.name)
         def run(*args):
             subprocess.run(["openssl",*args],cwd=cls.root,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-        run("req","-x509","-newkey","rsa:2048","-nodes","-days","1","-keyout","ca.key","-out","ca.crt","-subj","/CN=DisposableTestCA","-addext","basicConstraints=critical,CA:TRUE")
+        run("req","-x509","-newkey","rsa:2048","-nodes","-days","1","-keyout","ca.key","-out","ca.crt","-subj","/CN=DisposableTestCA","-addext","basicConstraints=critical,CA:TRUE",
+            # Python 3.13+ verifies with VERIFY_X509_STRICT, which requires CA keyUsage.
+            "-addext","keyUsage=critical,keyCertSign,cRLSign")
         for name in ("server","trainer","outsider"):
             run("req","-newkey","rsa:2048","-nodes","-keyout",name+".key","-out",name+".csr","-subj","/CN="+name)
             ext=cls.root/(name+".ext")

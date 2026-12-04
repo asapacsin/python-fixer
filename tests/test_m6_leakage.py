@@ -54,6 +54,24 @@ class ArtifactCheckTests(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         self.assertEqual(mod.checksum_issues(), [])
         self.assertEqual(mod.link_issues(), [])
+        # The waiver covers exactly the documented absent files, nothing else.
+        strict = mod.checksum_issues(allow_known_absent=False)
+        self.assertEqual(sorted(i.removeprefix("missing: ").replace("\\", "/") for i in strict),
+                         sorted(mod.known_absent()))
+
+    def test_known_absent_file_that_reappears_is_still_hash_checked(self):
+        spec = importlib.util.spec_from_file_location("check_artifacts", ROOT / "scripts/check_artifacts.py")
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "verification/e").mkdir(parents=True)
+            (root / "verification/e/SHA256SUMS").write_text("0" * 64 + "  x.log\n")
+            (root / "verification/known-absent-artifacts.json").write_text(
+                json.dumps({"paths": ["verification/e/x.log"]}))
+            self.assertEqual(mod.checksum_issues(root), [])
+            (root / "verification/e/x.log").write_text("forged")
+            self.assertEqual(mod.checksum_issues(root), ["hash mismatch: verification/e/x.log"])
 
 
 if __name__ == "__main__":
