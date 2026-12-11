@@ -123,7 +123,8 @@ class SFTAdapterTests(unittest.TestCase):
             trainer.train()
             trainer.model.save_pretrained(f"{d}/adapter")
             ids = self.tok(self.examples[0]["prompt"], return_tensors="pt")["input_ids"]
-            trainer.model.eval()
+            # Trainer moves the model to an available GPU; compare on CPU like the reload.
+            trainer.model.to("cpu").eval()
             with torch.no_grad():
                 before = trainer.model(input_ids=ids).logits
             reloaded = PeftModel.from_pretrained(tiny_model(self.tok, seed=3), f"{d}/adapter").eval()

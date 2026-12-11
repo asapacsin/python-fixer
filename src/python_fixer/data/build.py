@@ -25,14 +25,14 @@ def seed_paths(source: str = "authored-fixtures-v1") -> dict[str, str]:
         raise ValueError("unsupported source")
     return {seed["source_function_id"]: "src/python_fixer/data/" + name
             for name in SOURCES[source]
-            for seed in strict_loads(files("python_fixer.data").joinpath(name).read_text())}
+            for seed in strict_loads(files("python_fixer.data").joinpath(name).read_text(encoding="utf-8"))}
 
 
 def fixture_seeds(source: str = "authored-fixtures-v1") -> list[dict]:
     if source not in SOURCES:
         raise ValueError("unsupported source")
     return [seed for name in SOURCES[source]
-            for seed in strict_loads(files("python_fixer.data").joinpath(name).read_text())]
+            for seed in strict_loads(files("python_fixer.data").joinpath(name).read_text(encoding="utf-8"))]
 
 
 def plan_rows(seeds: list[dict], *, split_seed: int = 17, clone_threshold: float = .92,
@@ -139,7 +139,7 @@ def write_dataset(destination: Path, rows: list[dict], evidence: dict, rejected:
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
     manifest = {"schema_version": 1, "stage": "CPU_VERIFIED_PRE_TOKEN_FILTER",
         "builder_commit": commit.stdout.strip() if commit.returncode == 0 else None,
-        "builder_source_sha256": digest({str(p.relative_to(Path(__file__).parents[1])):text_digest(p.read_text())
+        "builder_source_sha256": digest({str(p.relative_to(Path(__file__).parents[1])):text_digest(p.read_text(encoding="utf-8"))
             for p in Path(__file__).parents[1].rglob("*.py")}),
         "content_plan_sha256": digest([{**r,"verification":{"status":"NOT_RUN"}} for r in rows]),
         "config_sha256": digest(config), "source_sha256": digest(seeds if seeds is not None else fixture_seeds(config.get("source", "authored-fixtures-v1"))),
@@ -181,7 +181,7 @@ def main(argv=None):
     parser.add_argument("--output")
     args = parser.parse_args(argv)
     try:
-        config = strict_loads(Path(args.config).read_text())
+        config = strict_loads(Path(args.config).read_text(encoding="utf-8"))
         if config["source"] not in SOURCES or config["schema_version"] != 1:
             raise ValueError("unsupported source/config")
         seeds = fixture_seeds(config["source"])

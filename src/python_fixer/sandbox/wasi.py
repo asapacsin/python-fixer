@@ -59,6 +59,7 @@ class WasiSandbox:
         self._threads = threading.local()
         self._verified = False
         self._verify_lock = threading.Lock()
+        self._compiled = None
 
     def available(self):
         with self._verify_lock:
@@ -89,15 +90,37 @@ class WasiSandbox:
         self.available()
         if not hasattr(self._threads, "runtime"):
             import wasmtime as w
-            cfg = w.Config()
-            cfg.epoch_interruption = True
-            cfg.wasm_threads = False
-            engine = w.Engine(cfg)
-            module = w.Module.from_file(engine, str(Path(self.policy.runtime_dir) / "python/bin/python-3.12.0.wasm"))
+            engine = w.Engine(self._engine_config(w))
+            if self._compiled is not None:
+                module = w.Module.deserialize(engine, self._compiled)
+            else:
+                module = w.Module.from_file(engine, str(Path(self.policy.runtime_dir) / "python/bin/python-3.12.0.wasm"))
             linker = w.Linker(engine)
             linker.define_wasi()
             self._threads.runtime = w, engine, module, linker
         return self._threads.runtime
+
+    def warm(self):
+        """Verify and compile the runtime once, before any timed candidate work.
+
+        Each thread still gets its own Engine (epoch interrupts are per engine), but
+        it deserializes this precompiled module instead of compiling inside a
+        candidate's wall-clock budget.
+        """
+        self.available()
+        with self._verify_lock:
+            if self._compiled is None:
+                import wasmtime as w
+                engine = w.Engine(self._engine_config(w))
+                self._compiled = w.Module.from_file(engine, str(Path(self.policy.runtime_dir) / "python/bin/python-3.12.0.wasm")).serialize()
+        self._runtime()
+
+    @staticmethod
+    def _engine_config(w):
+        cfg = w.Config()
+        cfg.epoch_interruption = True
+        cfg.wasm_threads = False
+        return cfg
 
     def run_program(self, program: str, argument: str = "", *, wall_seconds=None, cpu_seconds=None) -> dict:
         """Trusted operator programs only; the candidate path uses child_wasi.py."""

@@ -24,7 +24,7 @@ training or reward path; loading the model and tokenizer is local-only.
   `f55081e7b2860d769ff4e05c641040122b31b3655baa1d9533595f08f3c2c070`.
 - Train a fresh rank-16 LoRA over frozen SFT weights with TRL 0.23.1 Dr. GRPO,
   AdamW, learning rate 5e-6, ten warmup steps, beta 0, BF16 and gradient checkpointing.
-- Sample four candidates per prompt with temperature .7, top_p .8, top_k 20.
+- Sample four candidates per prompt with temperature 1.2, top_p .99, top_k 0 (see spec 04c decision 2026-12-11).
   Each update uses four prompts / 16 completions. These are initial settings,
   not a claim that the hyperparameters are optimal.
 - Record every optimizer step, loss/gradient metrics and reward groups. Every

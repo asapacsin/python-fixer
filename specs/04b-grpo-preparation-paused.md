@@ -54,3 +54,34 @@ Remaining work when resumed
 Status: PREPARATION INCOMPLETE. The node was last unreachable. Keep it stopped
 until a final sync/GPU check is needed. No further work or spending is authorized
 by this saved specification; wait for the user to resume.
+
+Update 2026-12-11 (local Windows CPU work; no model loaded, no training, no node)
+- Root cause of the data-verification failure: execute_suite started its wall
+  clock before each worker thread compiled the WASI module, so each thread's
+  first reference suite reported TIMEOUT with 0 ms CPU. The data was not wrong;
+  no row was dropped. The same defect would have given false zero rewards to the
+  first candidate scored on each reward thread.
+- Fix: WasiSandbox.warm() compiles once outside timed work; each thread keeps
+  its own Engine and deserializes the module. make_sandbox() calls warm().
+  gateway.py is unchanged so frozen historical protocol hashes still hold.
+  Regression test: tests/test_wasi_sandbox.py (concurrent first suites).
+- Also fixed UTF-8 reads in src/python_fixer/data/build.py (Windows cp950).
+- Fresh 391-row verification under the final code, three repeats: PASS, exit 0.
+  Output .ai-native/wasi-v3-20261211/ (train sha256 a511d52d...16fa0,
+  WASI train policy sha256 0479c452...b515db), log
+  .ai-native/data-verify-v3-20261211.log. train_jsonl_sha256 is now pinned.
+  The older .ai-native/wasi-v2 registry is stale (different runtime code).
+- Local suite with the staged runtime: 194 tests, 1 failure, 2 errors, 27
+  skipped. Remaining: two Linux-only child.py tests (no `resource` on Windows)
+  and the four known absent historical logs. Re-run the suite on Linux.
+
+Still required (needs the GPU node and explicit authorization)
+- Rescore the seed-17 parent under the new validation policy (the policy hash
+  changed with the fix): sync source plus .ai-native/wasi-v3-20261211 to the
+  node, run prepare_grpo_wasi.py there, then pin parent.evaluation_run_id.
+- Run train_grpo.py --check / prepare_grpo_node.sh (zero optimizer updates),
+  the 30-step stopping test and checkpoint/resume checks.
+Status remains PREPARATION INCOMPLETE until those pass.
+
+Update 2026-12-11 (node): parent re-scored 19/32, evaluation_run_id pinned, train_grpo.py --check
+passed. Current status and remaining gates: see 04c-grpo-training-pipeline.md.

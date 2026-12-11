@@ -45,3 +45,17 @@ class WasiIntegrationTests(unittest.TestCase):
         self.assertEqual(result['status'],'TIMEOUT')
         result=self.sandbox.invoke('def repair(x): return [0]*(10**9)\n','repair(x)',{'args':[1],'kwargs':{}})
         self.assertEqual(result['status'],'RESOURCE_LIMIT')
+
+    def test_first_suite_on_new_thread_excludes_runtime_setup(self):
+        # Regression: per-thread module compilation was charged to the candidate's
+        # wall budget, so each worker's first reference suite reported TIMEOUT.
+        from concurrent.futures import ThreadPoolExecutor
+        from python_fixer.sandbox.gateway import execute_suite
+        from python_fixer.sandbox.wasi import WasiPolicy,WasiSandbox
+        sandbox=WasiSandbox(WasiPolicy(str(RUNTIME)))
+        sandbox.warm()
+        row={'signature':'repair(x)','tests':[{'test_id':'a','args':[1],'kwargs':{},'expected':2}]}
+        with ThreadPoolExecutor(4) as pool:
+            results=list(pool.map(lambda _: execute_suite(sandbox,row,'def repair(x):\n    return x+1\n'),range(4)))
+        self.assertEqual([r['status'] for r in results],['OK']*4)
+        self.assertEqual([r['passed_ids'] for r in results],[['a']]*4)

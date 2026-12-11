@@ -109,7 +109,7 @@ class GRPORunTests(unittest.TestCase):
             trainer, _ = self._trainer(Path(t), self.mixed)
             generation = trainer.generation_config
             self.assertTrue(generation.do_sample)
-            self.assertEqual((generation.temperature, generation.top_p, generation.top_k), (0.7, 0.8, 20))
+            self.assertEqual((generation.temperature, generation.top_p, generation.top_k), (1.2, 0.99, 0))
 
     def test_resume_evaluates_checkpoint_whose_check_never_ran(self):
         with tempfile.TemporaryDirectory() as t:
@@ -217,7 +217,7 @@ class TrainScriptGuardTests(unittest.TestCase):
             cfg = self.tg.load_config()
         self.assertEqual(cfg, self.cfg())
         cfg["trainer"]["temperature"] = 0
-        self.assertEqual(self.tg.load_config()["trainer"]["temperature"], 0.7)
+        self.assertEqual(self.tg.load_config()["trainer"]["temperature"], 1.2)
 
     def test_config_guards(self):
         for bad in (self.cfg(trainer__save_steps=25), self.cfg(trainer__save_total_limit=3),

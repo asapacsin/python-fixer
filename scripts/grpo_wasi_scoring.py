@@ -16,9 +16,12 @@ from scripts.grpo_local_scoring import _read_candidates, _validation_ids
 
 
 def make_sandbox(cfg, *, validation=False):
-    return WasiSandbox(WasiPolicy(cfg['sandbox']['runtime_dir'],
+    sandbox = WasiSandbox(WasiPolicy(cfg['sandbox']['runtime_dir'],
                                  wall_seconds=60 if validation else 5,
                                  cpu_seconds=30 if validation else 2))
+    # Compile once outside every candidate's timed window.
+    sandbox.warm()
+    return sandbox
 
 
 def isolation_preflight(sandbox):
